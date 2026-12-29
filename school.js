@@ -108,6 +108,12 @@ var School = (function () {
 
     async closeTerm(id) { return await S.rpc('close_term', { p_id: id }); },
 
+    async reopenTerm(id) {
+      var t = await S.rpc('reopen_term', { p_id: id });
+      await S.loadActiveTerm();
+      return t;
+    },
+
     async startNextTerm() {
       var t = await S.rpc('start_next_term', {});
       await S.loadActiveTerm();

@@ -779,6 +779,46 @@ var SchoolUI = (function () {
     }).join('');
     if (keep) sel.value = keep;
     if (!sel.value && terms[0]) sel.value = terms[0].key;
+    termRows = terms;
+    sel.onchange = updateReopenRow;
+    updateReopenRow();
+  }
+
+  /* a closed term is not a dead end: admin can put it back to editable */
+  var termRows = [];
+  function updateReopenRow() {
+    var row = el('reopenRow'), sel = el('finalTerm');
+    if (!row || !sel) return;
+    var cur = termRows.filter(function (x) { return x.key === sel.value; })[0];
+    var show = !!(cur && cur.status === 'closed' && School.isAdmin());
+    row.classList.toggle('hidden', !show);
+    if (!show) return;
+    var btn = el('reopenTermBtn');
+    btn.textContent = 'إعادة فتح ' + cur.label + ' للتعديل';
+    btn.onclick = function () { askReopen(cur); };
+  }
+  function askReopen(term) {
+    var name = term.label + ' · ' + term.academic_year;
+    openSheet(
+      '<h3>ترجع ' + esc(name) + ' للتعديل؟</h3>' +
+      '<p class="muted small">هيرجع مفتوح تقدر تضيف وتعدل في درجاته، ودرجاته مش هتتلمس. الترم المفتوح دلوقتي هيتقفل، وتقدر ترجعه بنفس الطريقة.</p>' +
+      '<div class="row"><button id="reopenYes" class="btn primary wide">أيوه، افتحه للتعديل</button></div>' +
+      '<div class="row"><button id="reopenNo" class="btn ghost wide">لا، سيبه مقفول</button></div>'
+    );
+    el('reopenNo').onclick = closeSheet;
+    el('reopenYes').onclick = async function () {
+      closeSheet();
+      try {
+        var r = await School.reopenTerm(term.id);
+        toast('اتفتح ' + name + ' للتعديل' + (r && r.closed_other ? ' — واتقفل ' + r.closed_other : ''));
+        await renderTermCard();
+        await fillTermSelect();
+        var ft = el('finalTerm');
+        if (ft && School.activeTermKey()) ft.value = School.activeTermKey();
+        updateReopenRow();
+        await renderFinal();
+      } catch (e) { alert(e.message || 'مش قادر أفتح الترم'); }
+    };
   }
 
   async function renderTermCard() {
@@ -792,18 +832,28 @@ var SchoolUI = (function () {
         state.textContent = t.label + ' · ' + (t.year || t.academic_year) + ' — مفتوح';
         if (School.isAdmin()) {
           box.innerHTML = '<button id="closeTermBtn" class="btn ghost">اقفل الترم وابدأ اللي بعده</button>';
-          el('closeTermBtn').onclick = async function () {
-            if (!confirm('هيتقفل ' + t.label + ' · ' + (t.year || t.academic_year) + ' ويتفتح اللي بعده بإعدادات المواد زي ما هي.\nدرجات الترم ده بتفضل زي ما هي. متأكد؟')) return;
-            try {
-              await School.closeTerm(t.id);
-              var nt = await School.startNextTerm();
-              toast('اتقفل ' + t.label + ' وبدأ ' + (nt && nt.label ? nt.label : 'ترم جديد'));
-              await renderTermCard();
-              await fillTermSelect();
-              var ftSel = el('finalTerm');
-              if (ftSel && School.activeTermKey()) ftSel.value = School.activeTermKey();
-              await renderFinal();
-            } catch (e) { alert(e.message || 'مش قادر أقفل الترم'); }
+          el('closeTermBtn').onclick = function () {
+            openSheet(
+              '<h3>تقفل ' + esc(t.label + ' · ' + (t.year || t.academic_year)) + '؟</h3>' +
+              '<p class="muted small">هيتأرشف زي ما هو ودرجاته بتفضل مكانها، والترم اللي بعده هيتفتح وياخد إعدادات المواد. لو قفلته بالغلط تقدر ترجعه للتعديل من قايمة الترمات.</p>' +
+              '<div class="row"><button id="closeTermYes" class="btn primary wide">أيوه، اقفل ' + esc(t.label) + '</button></div>' +
+              '<div class="row"><button id="closeTermNo" class="btn ghost wide">لا، رجّعني</button></div>'
+            );
+            el('closeTermNo').onclick = closeSheet;
+            el('closeTermYes').onclick = async function () {
+              closeSheet();
+              try {
+                await School.closeTerm(t.id);
+                var nt = await School.startNextTerm();
+                toast('اتقفل ' + t.label + ' وبدأ ' + (nt && nt.label ? nt.label : 'ترم جديد'));
+                await renderTermCard();
+                await fillTermSelect();
+                var ftSel = el('finalTerm');
+                if (ftSel && School.activeTermKey()) ftSel.value = School.activeTermKey();
+                updateReopenRow();
+                await renderFinal();
+              } catch (e) { alert(e.message || 'مش قادر أقفل الترم'); }
+            };
           };
         }
       } else {
