@@ -570,3 +570,6 @@ body{
 }
 @keyframes frameGlow2{0%,100%{opacity:.28}50%{opacity:.62}}
 .frame::after{animation:frameGlow2 3.6s ease-in-out infinite}
+
+/* sort and filter sit side by side on one row */
+.row > select{width:auto;flex:1 1 0;min-width:0;padding:12px 10px}
