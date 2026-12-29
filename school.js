@@ -1,0 +1,137 @@
+/* =====================================================================
+   school.js — subjects, term settings and marks.
+
+   Roles come from the database, not from this file:
+     admin    — creates subjects, sets each term's max mark, components,
+                weights and attendance weight, sees everything
+     lecturer — sees only their own subject's students and marks, and can
+                only write marks
+   Every read and write goes through the signed-in session, so the rules
+   are enforced by row-level security in Postgres.
+   ===================================================================== */
+'use strict';
+
+var School = (function () {
+  function rest(path, opts) {
+    var a = Store.Sync.adapter();
+    if (!a) return Promise.reject(new Error('مفيش قاعدة بيانات'));
+    return a.rest(path, opts);
+  }
+  function q(v) { return encodeURIComponent(String(v)); }
+
+  var DEFAULT_COMPONENTS = [{ key: 'final', name: 'الدرجة النهائية', max: 100, weight: 100 }];
+
+  var S = {
+    role: 'lecturer',
+    me: null,
+    staff: [],
+    subjects: [],
+    currentSubject: null,
+    currentTerm: '',
+
+    async load() {
+      var uid = Store.Auth.userId();
+      var rows = await rest('staff?select=id,email,name,role&id=eq.' + q(uid));
+      S.me = (rows && rows[0]) || { id: uid, role: 'lecturer', email: Store.Auth.email() };
+      S.role = S.me.role === 'admin' ? 'admin' : 'lecturer';
+      if (S.role === 'admin') {
+        try { S.staff = await rest('staff?select=id,email,name,role&order=role.asc,email.asc'); } catch (e) { S.staff = []; }
+      }
+      return S.me;
+    },
+
+    isAdmin() { return S.role === 'admin'; },
+
+    async loadSubjects() {
+      S.subjects = await rest('subjects?select=id,name,lecturer_id,created_at&order=name.asc');
+      return S.subjects;
+    },
+
+    async createSubject(o) {
+      var rows = await rest('subjects', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: [{ name: o.name, lecturer_id: o.lecturer_id || null }]
+      });
+      return rows && rows[0];
+    },
+
+    async updateSubject(id, patch) {
+      await rest('subjects?id=eq.' + q(id), {
+        method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: patch
+      });
+    },
+
+    async deleteSubject(id) {
+      await rest('subjects?id=eq.' + q(id), { method: 'DELETE' });
+    },
+
+    async terms(subjectId) {
+      return await rest('subject_terms?select=id,subject_id,term,max_score,components,attendance_weight&subject_id=eq.' + q(subjectId) + '&order=term.desc');
+    },
+
+    async saveTerm(t) {
+      var rows = await rest('subject_terms?on_conflict=subject_id,term', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: [{
+          subject_id: t.subject_id,
+          term: t.term,
+          max_score: Number(t.max_score) || 100,
+          components: t.components,
+          attendance_weight: Number(t.attendance_weight) || 0
+        }]
+      });
+      return rows && rows[0];
+    },
+
+    async grades(subjectId, term) {
+      return await rest('grades?select=student_id,component,score&subject_id=eq.' + q(subjectId) + '&term=eq.' + q(term));
+    },
+
+    async saveGrades(subjectId, term, rows) {
+      if (!rows.length) return;
+      await rest('grades?on_conflict=subject_id,student_id,term,component', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: rows.map(function (r) {
+          return { subject_id: subjectId, student_id: r.student_id, term: term, component: r.component, score: r.score, updated_at: new Date().toISOString() };
+        })
+      });
+    },
+
+    async attendanceMap(from, to) {
+      var rows = await rest('attendance?select=day,student_id&day=gte.' + q(from) + '&day=lte.' + q(to) + '&limit=50000');
+      var map = {};
+      (rows || []).forEach(function (r) {
+        map[r.student_id] = map[r.student_id] || {};
+        map[r.student_id][String(r.day).slice(0, 10)] = 1;
+      });
+      return map;
+    },
+
+    /* total for one subject under the settings that belong to that term */
+    total(settings, scores, attPct) {
+      if (!settings) return null;
+      var max = Number(settings.max_score) || 100;
+      var comps = Array.isArray(settings.components) ? settings.components : DEFAULT_COMPONENTS;
+      var sum = 0, used = 0;
+      comps.forEach(function (c) {
+        var v = scores[c.key];
+        if (v === undefined || v === null || v === '') return;
+        var cmax = Number(c.max) || 0;
+        var w = Number(c.weight) || 0;
+        if (!cmax) return;
+        sum += (Number(v) / cmax) * (w / 100) * max;
+        used += w;
+      });
+      var attW = Number(settings.attendance_weight) || 0;
+      if (attW > 0 && attPct !== null && attPct !== undefined) {
+        sum += (Number(attPct) / 100) * (attW / 100) * max;
+      }
+      return { total: Math.round(sum * 10) / 10, max: max };
+    }
+  };
+
+  return S;
+})();

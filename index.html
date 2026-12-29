@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=18">
+<link rel="stylesheet" href="app.css?v=19">
 </head>
 <body>
 
@@ -212,12 +212,52 @@
     </div>
   </section>
 
+  <!-- ============ المواد (subjects) ============ -->
+  <section class="screen" id="s-subjects">
+    <div class="card" id="subjAdminBar" style="display:none">
+      <div class="row">
+        <button id="newSubjectBtn" class="btn primary wide">+ مادة جديدة</button>
+      </div>
+      <p class="muted small">أنت مسؤول المركز: بتضيف المواد وتحدد المحاضر ودرجة كل ترم وأجزاءها.</p>
+    </div>
+    <div id="subjectsList"></div>
+  </section>
+
+  <!-- ============ درجات مادة ============ -->
+  <section class="screen" id="s-grades">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <button id="gradesBack" class="btn ghost">‹ رجوع</button>
+        <div class="cardtitle" id="gradesTitle" style="margin:0">المادة</div>
+      </div>
+      <div class="row" id="gradesAdminBar" style="display:none">
+        <button id="gradesSettingsBtn" class="btn ghost">إعدادات الترم</button>
+      </div>
+    </div>
+    <div id="gradesWrap"></div>
+  </section>
+
+  <!-- ============ النتيجة النهائية ============ -->
+  <section class="screen" id="s-final">
+    <div class="card">
+      <label>الترم</label>
+      <div class="row">
+        <input id="finalTerm" dir="ltr" placeholder="2026/2027">
+        <button id="finalLoad" class="btn gold">اعرض</button>
+      </div>
+      <p class="muted small">كل مادة بتتحسب بإعداداتها هي، فالتيرمات القديمة بتفضل صح.</p>
+    </div>
+    <div id="finalWrap"></div>
+  </section>
+
 </main>
 
 <nav class="tabbar">
   <button class="tab active" data-go="scan"><span>⛶</span>سكان</button>
   <button class="tab" data-go="students"><span>👥</span>الطلاب</button>
   <button class="tab" data-go="reports"><span>📊</span>التقارير</button>
+  <button class="tab hidden" data-go="subjects"><span>📚</span>المواد</button>
+  <button class="tab hidden" data-go="final"><span>🎓</span>النتيجة</button>
   <button class="tab" data-go="settings"><span>⚙</span>الإعدادات</button>
 </nav>
 
@@ -225,11 +265,13 @@
 <div id="toast" class="toast hidden"></div>
 <canvas id="canvas" class="hidden"></canvas>
 
-<script src="config.js?v=18"></script>
-<script src="vendor/jsQR.js?v=18"></script>
-<script src="vendor/qrcode.js?v=18"></script>
-<script src="template.js?v=18"></script>
-<script src="store.js?v=18"></script>
-<script src="app.js?v=18"></script>
+<script src="config.js?v=19"></script>
+<script src="vendor/jsQR.js?v=19"></script>
+<script src="vendor/qrcode.js?v=19"></script>
+<script src="template.js?v=19"></script>
+<script src="store.js?v=19"></script>
+<script src="app.js?v=19"></script>
+<script src="school.js?v=19"></script>
+<script src="schoolui.js?v=19"></script>
 </body>
 </html>

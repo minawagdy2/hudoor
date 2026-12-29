@@ -216,3 +216,25 @@ textarea{resize:vertical}
 .gate .btn{max-width:300px}
 .gate .gerr{color:#8a1c1c;font-size:13px;min-height:18px;font-weight:600}
 .gate .gfoot{color:#9b8a72;font-size:12px;margin-top:8px;max-width:280px;line-height:1.6}
+
+/* ---------- subjects & marks ---------- */
+.subj{cursor:pointer}
+.subjrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.subjname{font-weight:700;color:#3a2112}
+.subjgo{color:#8a6a3a;font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.chip{border:1px solid #dcc9a5;background:#fff;color:#6d4d00;border-radius:999px;padding:6px 12px;font-family:inherit;font-size:13px}
+.chip.on{background:#3a2112;color:#f0d79a;border-color:#3a2112}
+.gradesum{font-size:12px;color:#8a6a3a;margin:4px 0 8px}
+.gtablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.gtable{border-collapse:collapse;width:100%;background:#fff;border-radius:12px;overflow:hidden}
+.gtable th,.gtable td{padding:8px 6px;border-bottom:1px solid #f0e6d2;font-size:13px;text-align:center;vertical-align:middle}
+.gtable th{background:#fdf6e6;color:#6d4d00;font-weight:700;font-size:12px}
+.gtable .stname{text-align:right;min-width:120px}
+.gtable .nm{font-weight:600;color:#3a2112}
+.gtable input.gscore{width:64px;padding:8px 4px;border:1px solid #dcc9a5;border-radius:8px;font-family:inherit;font-size:15px;text-align:center;background:#fff}
+.gtable input.gscore:focus{outline:2px solid #c9a24a;outline-offset:1px}
+.gtotal{font-weight:700;color:#7d4f38}
+.thsub{font-weight:400;font-size:10px;color:#9b8a72}
+.comprow{display:grid;grid-template-columns:1fr 64px 64px 40px;gap:6px;margin-bottom:6px}
+.comprow input{padding:8px;border:1px solid #dcc9a5;border-radius:8px;font-family:inherit;font-size:14px;background:#fff;width:100%}

@@ -130,6 +130,14 @@ var Store = (function () {
     session: function () { return session; },
     email: function () { return (session && session.email) || ''; },
     signedIn: function () { return !!(session && session.access_token); },
+    userId: function () {
+      try {
+        var part = String(session.access_token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        while (part.length % 4) part += '=';
+        var payload = JSON.parse(atob(part));
+        return payload.sub || '';
+      } catch (e) { return ''; }
+    },
     tokenFresh: function () { return !!(session && session.access_token && Date.now() < session.expires_at); },
     onExpire: null,
 
@@ -434,7 +442,12 @@ var Store = (function () {
       var cutoff = new Date(Date.now() - (days || 90) * 864e5);
       var from = dISO(cutoff);
       var st = await this.rest('students?select=id,code,name,active&order=name.asc');
-      var rows = await this.rest('attendance?select=day,student_id,at,by_name&day=gte.' + from + '&order=day.desc&limit=20000');
+      // a lecturer account is not allowed to read attendance; that must not
+      // stop the roster from loading
+      var rows = [];
+      try {
+        rows = await this.rest('attendance?select=day,student_id,at,by_name&day=gte.' + from + '&order=day.desc&limit=20000');
+      } catch (e) { rows = []; }
       var out = {};
       (rows || []).forEach(function (r) {
         var d = String(r.day).slice(0, 10);

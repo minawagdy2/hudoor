@@ -88,6 +88,9 @@ function go(name) {
   if (name === 'reports') renderReports();
   if (name === 'settings') { renderSettings(); renderDesigner(); }
   if (name === 'scan') { renderCounter(); renderBanner(); }
+  if (name === 'subjects') { SchoolUI.renderSubjects(); }
+  if (name === 'grades') { SchoolUI.renderGrades(); }
+  if (name === 'final') { SchoolUI.renderFinal(); }
   window.scrollTo({ top: 0 });
 }
 
@@ -720,7 +723,44 @@ async function doSignIn() {
   }
 }
 
-function init() {
+/* ---------- roles: admin runs the centre, lecturer only enters marks ---------- */
+function applyRole() {
+  var admin = School.isAdmin();
+  document.body.classList.toggle('role-lecturer', !admin);
+  var tabFor = function (name) {
+    return document.querySelector('.tab[data-go="' + name + '"]');
+  };
+  var show = function (name, on) {
+    var t = tabFor(name);
+    if (t) t.classList.toggle('hidden', !on);
+  };
+  show('scan', admin);
+  show('students', admin);
+  show('reports', admin);
+  show('final', admin);
+  show('subjects', true);
+  var newBtn = el('newSubjectBtn');
+  if (newBtn) newBtn.parentNode.parentNode.style.display = admin ? '' : 'none';
+  if (!admin) {
+    // a lecturer lands on their subjects, not on a scanner they may not use
+    go('subjects');
+  }
+}
+
+function wireSchool() {
+  var back = el('gradesBack');
+  if (back) back.onclick = function () { go('subjects'); };
+  var ns = el('newSubjectBtn');
+  if (ns) ns.onclick = function () { SchoolUI.openNewSubject(); };
+  var st = el('gradesSettingsBtn');
+  if (st) st.onclick = function () { SchoolUI.openSettings(); };
+  var fl = el('finalLoad');
+  if (fl) fl.onclick = function () { SchoolUI.renderFinal(); };
+  var ft = el('finalTerm');
+  if (ft && !ft.value) ft.value = SchoolUI.currentTerm();
+}
+
+async function init() {
   CardTemplate.injectCSS(document);
   Store.Auth.onExpire = function () { showGate('انتهت الجلسة — سجّل دخول تاني'); };
   if (el('gateBtn') && !el('gateBtn').__wired) {
@@ -734,6 +774,8 @@ function init() {
   hideGate();
   if (appInited) { renderBanner(); renderCounter(); return; }
   appInited = true;
+  try { await School.load(); } catch (e) { School.role = 'lecturer'; }
+  applyRole();
   renderTop();
   renderBanner();
   renderCounter();
@@ -741,6 +783,7 @@ function init() {
   renderReports();
   renderSettings();
   renderDesigner();
+  wireSchool();
   el('appVer').textContent = 'نسخة 2.0 · البيانات محفوظة على الموبايل' + (Store.remoteReady() ? ' + قاعدة البيانات' : '');
 
   $$('.tab').forEach(function (b) {
