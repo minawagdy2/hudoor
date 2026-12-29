@@ -320,7 +320,14 @@ p{margin:var(--s2) 0}
 .top .d{font-size:var(--fs-1);letter-spacing:.2px}
 
 /* ---------- scanner: frame dead centre, square, equal margins ---------- */
-.scanner{aspect-ratio:3/4;max-height:56vh;border-radius:var(--r-lg);box-shadow:inset 0 0 0 2px rgba(201,162,39,.5),var(--sh-2)}
+.scanner{
+  /* the height cap used to shrink the width through the aspect ratio and the
+     leftover space fell on the left in RTL, so the black box (and the frame
+     inside it) sat right of centre on wide phones. Width is now explicit and
+     never wider than the height cap allows, and auto margins keep it centred. */
+  aspect-ratio:3/4;max-height:56vh;
+  width:min(100%,42vh);margin-inline:auto;
+  border-radius:var(--r-lg);box-shadow:inset 0 0 0 2px rgba(201,162,39,.5),var(--sh-2)}
 .frame{
   position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
   height:60%;aspect-ratio:1/1;width:auto;
