@@ -101,8 +101,8 @@ function renderTop() {
 }
 function renderBanner() {
   var b = el('banner');
-  // a lecturer never records attendance, so the upload line is not theirs to see
-  if (typeof School !== 'undefined' && School.role === 'lecturer') {
+  // a lecturer only sees the upload line when something of theirs is stuck
+  if (typeof School !== 'undefined' && School.role === 'lecturer' && !Store.queue.length) {
     b.classList.add('hidden');
     return;
   }
