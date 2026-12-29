@@ -27,7 +27,8 @@ var Store = (function () {
     st1: 'hudoor.students.v1',
     at1: 'hudoor.att.v1',
     q1: 'hudoor.queue.v1',
-    auth: 'hudoor.auth.v1'
+    auth: 'hudoor.auth.v1',
+    blocked: 'hudoor.blocked.v1'
   };
   var ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -191,6 +192,7 @@ var Store = (function () {
   var students = lsGet(K.st, null);   // [{id, code, name, active}]
   var att = lsGet(K.at, null);        // {day: {studentId: {t, by, pending}}}
   var queue = lsGet(K.q, null);       // [{day, studentId, code, by}]
+  var blocked = lsGet(K.blocked, null) || [];   // records for students that were deleted
 
   /* ---- migrate a v1 cache (students keyed by code) the first time ---- */
   function migrateV1() {
@@ -229,6 +231,7 @@ var Store = (function () {
   function saveStudents() { return lsSet(K.st, students); }
   function saveAtt() { return lsSet(K.at, att); }
   function saveQueue() { return lsSet(K.q, queue); }
+  function saveBlocked() { return lsSet(K.blocked, blocked); }
   function saveAll() { saveCfg(); saveStudents(); saveAtt(); saveQueue(); }
 
   /* ---------- students ---------- */
@@ -256,7 +259,7 @@ var Store = (function () {
       if (!name) return;
       var code = normCode(it.code || '') || newCode();
       while (codeInUse(code)) code = newCode();
-      var row = { id: uuid(), code: code, name: name, active: true };
+      var row = { id: uuid(), code: code, name: name, active: true, pendingCreate: true };
       students.push(row);
       added.push(row);
     });
@@ -448,6 +451,10 @@ var Store = (function () {
       try {
         rows = await this.rest('attendance?select=day,student_id,at,by_name&day=gte.' + from + '&order=day.desc&limit=20000');
       } catch (e) { rows = []; }
+      var tombstones = [];
+      try {
+        tombstones = await this.rest('student_tombstones?select=id,code,name,deleted_at&order=deleted_at.desc&limit=5000');
+      } catch (e) { tombstones = []; }
       var out = {};
       (rows || []).forEach(function (r) {
         var d = String(r.day).slice(0, 10);
@@ -456,7 +463,8 @@ var Store = (function () {
       });
       return {
         students: (st || []).map(function (s) { return { id: s.id, code: s.code, name: s.name, active: s.active !== false }; }),
-        attendance: out
+        attendance: out,
+        tombstones: tombstones || []
       };
     },
     mark: async function (item) {
@@ -547,13 +555,14 @@ var Store = (function () {
         students.push({ id: srv.id, code: normCode(srv.code), name: srv.name, active: srv.active !== false });
       }
     });
-    // local-only students (added offline, not pushed yet) are simply kept,
-    // but two rows must never share an id
+    // the server is the roster: keep only students this device created and has
+    // not managed to send yet. Anything else it does not know was deleted elsewhere.
     var seenIds = {};
     students = students.filter(function (s) {
       if (seenIds[s.id]) return false;
       seenIds[s.id] = 1;
-      return true;
+      if (serverSeen[s.id]) return true;
+      return !!s.pendingCreate;
     });
     saveStudents();
   }
@@ -582,6 +591,26 @@ var Store = (function () {
       if (!a) return false;
       try {
         var data = await a.pull(90);
+        // tombstones first: a deleted student is gone everywhere, for good
+        if (Array.isArray(data.tombstones) && data.tombstones.length) {
+          var dead = {};
+          data.tombstones.forEach(function (t) { dead[t.id] = t; });
+          var dropped = 0;
+          students.forEach(function (st) { if (dead[st.id]) dropped++; });
+          students = students.filter(function (st) { return !dead[st.id]; });
+          Object.keys(att).forEach(function (d) {
+            Object.keys(att[d]).forEach(function (id) { if (dead[id]) delete att[d][id]; });
+          });
+          var kept = [];
+          queue.forEach(function (q) {
+            if (dead[q.studentId]) {
+              q.reason = 'الطالب ده اتمسح';
+              blocked.push(q);
+            } else kept.push(q);
+          });
+          queue = kept;
+          if (dropped || blocked.length) { saveStudents(); saveAtt(); saveQueue(); saveBlocked(); }
+        }
         if (Array.isArray(data.students)) {
           serverSeen = {};
           data.students.forEach(function (s) { serverSeen[s.id] = 1; });
@@ -638,6 +667,7 @@ var Store = (function () {
       var seen = {}, todo = [];
       students.forEach(function (s) {
         if (serverSeen[s.id] || seen[s.id]) return;
+        if (!s.pendingCreate) return;   // not ours to create: the server deleted it
         seen[s.id] = 1;
         todo.push(s);
       });
@@ -647,6 +677,7 @@ var Store = (function () {
         try {
           await a.upsertStudents([{ id: st.id, code: st.code, name: st.name, active: st.active !== false }]);
           serverSeen[st.id] = 1;
+          delete st.pendingCreate;
           done++;
         } catch (e) {
           lastErr = e.message || String(e);
@@ -686,6 +717,17 @@ var Store = (function () {
           try { r = await a.mark(item); }
           catch (e) {
             var ecode = e && e.code;
+            if (ecode === '23503' && !serverSeen[item.studentId]) {
+              // the student is gone from the server: park the record and say so
+              item.reason = 'الطالب ده اتمسح';
+              blocked.push(item);
+              queue.shift();
+              saveQueue();
+              saveBlocked();
+              rotations++;
+              if (rotations > 60) break;
+              continue;
+            }
             if (ecode === '23503' && !repaired) {
               repaired = true;
               serverSeen[item.studentId] = 0;
@@ -806,6 +848,8 @@ var Store = (function () {
     get students() { return students; },
     get att() { return att; },
     get queue() { return queue; },
+    get blocked() { return blocked; },
+    clearBlocked: function () { blocked = []; saveBlocked(); },
     saveCfg: saveCfg, saveAll: saveAll,
     dISO: dISO, hm: hm, hmFromStamp: hmFromStamp,
     newCode: newCode, normCode: normCode, uuid: uuid,

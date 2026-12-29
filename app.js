@@ -116,7 +116,16 @@ function renderBanner() {
     if (a) a.onclick = function (e) { e.preventDefault(); go('settings'); };
     return;
   }
+  var parked = Store.blocked.length;
   if (!pending) {
+    if (parked) {
+      b.className = 'banner warn';
+      b.innerHTML = '<span>' + parked + ' تسجيل لطلاب اتمسحوا — مش هينفع يترفعوا لأن الطالب نفسه مش موجود.</span>' +
+        '<button id="clearParked" class="bannerbtn">شيلهم</button>';
+      var cb = el('clearParked');
+      if (cb) cb.onclick = function () { Store.clearBlocked(); renderBanner(); toast('اتشالوا'); };
+      return;
+    }
     b.className = 'banner quiet';
     b.innerHTML = 'كل التسجيلات مرفوعة ✓';
     return;
@@ -137,6 +146,7 @@ function renderBanner() {
   } else {
     txt = 'بترفع ' + pending + ' تسجيل…';
   }
+  if (parked) txt += ' وفيه كمان ' + parked + ' تسجيل لطلاب اتمسحوا.';
   b.className = cls;
   b.innerHTML = '<span>' + esc(txt) + '</span><button id="flushNow" class="bannerbtn">ارفع دلوقتي</button>';
   var btn = el('flushNow');
