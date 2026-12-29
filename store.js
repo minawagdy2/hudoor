@@ -31,7 +31,7 @@ var Store = (function () {
   var ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 
   /* ---------- ids ---------- */
   function uuid() {
@@ -145,9 +145,9 @@ var Store = (function () {
   }
 
   function saveCfg() { lsSet(K.cfg, cfg); }
-  function saveStudents() { lsSet(K.st, students); }
-  function saveAtt() { lsSet(K.at, att); }
-  function saveQueue() { lsSet(K.q, queue); }
+  function saveStudents() { return lsSet(K.st, students); }
+  function saveAtt() { return lsSet(K.at, att); }
+  function saveQueue() { return lsSet(K.q, queue); }
   function saveAll() { saveCfg(); saveStudents(); saveAtt(); saveQueue(); }
 
   /* ---------- students ---------- */
@@ -235,9 +235,10 @@ var Store = (function () {
     var t = hm();
     if (!att[day]) att[day] = {};
     att[day][st.id] = { t: t, by: by || cfg.staff || '', pending: remoteReady() ? 1 : 0 };
-    saveAtt();
+    var stored = saveAtt();                 // if this write fails the scan is NOT saved
+    if (!stored) return { status: 'nostore', student: st, code: code };
     if (remoteReady()) {
-      queue.push({ day: day, studentId: st.id, code: st.code, by: by || cfg.staff || '' });
+      queue.push({ day: day, studentId: st.id, code: st.code, by: by || cfg.staff || '', ts: Date.now() });
       saveQueue();
       Sync.flush();
     }
@@ -447,6 +448,9 @@ var Store = (function () {
   var Sync = {
     busy: false,
     lastResult: '',
+    lastTryAt: 0,
+    lastFailAt: 0,
+    failCount: 0,
     adapter: adapter,
     ready: remoteReady,
 
@@ -494,13 +498,19 @@ var Store = (function () {
       var a = adapter();
       if (!a || Sync.busy || !queue.length) return;
       Sync.busy = true;
+      Sync.lastTryAt = Date.now();
       try {
         var guard = 0;
         while (queue.length && guard++ < 200) {
           var item = queue[0];
           var r;
           try { r = await a.mark(item); }
-          catch (e) { cfg.lastError = e.message || String(e); saveCfg(); break; }
+          catch (e) {
+            cfg.lastError = e.message || String(e); saveCfg();
+            Sync.lastFailAt = Date.now();
+            Sync.failCount = (Sync.failCount || 0) + 1;
+            break;
+          }
           var day = r.day || item.day || dISO();
           if (!att[day]) att[day] = {};
           if (r.status === 'duplicate') {
@@ -515,6 +525,7 @@ var Store = (function () {
           queue.shift();
           saveQueue();
         }
+        if (!queue.length) { Sync.lastFailAt = 0; Sync.failCount = 0; cfg.lastError = ''; saveCfg(); }
       } finally {
         Sync.busy = false;
         try { if (window.__hudoorSyncDone) window.__hudoorSyncDone(); } catch (e) {}
@@ -597,6 +608,11 @@ var Store = (function () {
     updateStudent: updateStudent, removeStudent: removeStudent,
     recOf: recOf, presentCount: presentCount, dayMap: dayMap, historyFor: historyFor,
     markLocal: markLocal, unmarkLocal: unmarkLocal,
+    queueOldestTs: function () {
+      var t = 0;
+      queue.forEach(function (q) { if (q.ts && (!t || q.ts < t)) t = q.ts; });
+      return t || 0;
+    },
     remoteReady: remoteReady,
     exportAll: exportAll, importAll: importAll, wipe: wipe,
     Sync: Sync

@@ -99,17 +99,50 @@ function renderBanner() {
   var b = el('banner');
   var remote = Store.remoteReady();
   var pending = Store.queue.length;
+  b.classList.remove('hidden');
   if (!remote) {
+    b.className = 'banner';
     b.innerHTML = 'الحضور بيتسجل على الموبايل ده بس. <a href="#" id="bannerSetup">وصّل قاعدة البيانات</a> عشان كل الأجهزة تشوف نفس الحضور.';
-    b.classList.remove('hidden');
     var a = el('bannerSetup');
     if (a) a.onclick = function (e) { e.preventDefault(); go('settings'); };
-  } else if (pending) {
-    b.innerHTML = 'فيه ' + pending + ' تسجيل لسه بيتبعت…';
-    b.classList.remove('hidden');
-  } else {
-    b.classList.add('hidden');
+    return;
   }
+  if (!pending) {
+    b.className = 'banner quiet';
+    b.innerHTML = 'كل التسجيلات مرفوعة ✓';
+    return;
+  }
+  var since = Store.queueOldestTs();
+  var mins = since ? Math.max(0, Math.floor((Date.now() - since) / 60000)) : 0;
+  var offline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+  var failed = !!(Store.Sync.lastFailAt && Store.Sync.lastFailAt >= Store.Sync.lastTryAt);
+  var txt, cls = 'banner';
+  if (offline) {
+    cls = 'banner warn';
+    txt = 'مفيش نت. ' + pending + ' تسجيل محفوظ على الموبايل، وهيتلرفع لوحده أول ما النت يرجع.';
+  } else if (failed || mins >= 2) {
+    cls = 'banner warn';
+    txt = 'مش قادر أرفع ' + pending + ' تسجيل' + (mins >= 1 ? ' من ' + mins + ' دقيقة' : '') +
+      '. محفوظين على الموبايل ومش هيضيعوا، جرّب الزرار أو استنى النت.';
+  } else {
+    txt = 'بترفع ' + pending + ' تسجيل…';
+  }
+  b.className = cls;
+  b.innerHTML = '<span>' + esc(txt) + '</span><button id="flushNow" class="bannerbtn">ارفع دلوقتي</button>';
+  var btn = el('flushNow');
+  if (btn) btn.onclick = async function () {
+    btn.disabled = true;
+    btn.textContent = 'بيحاول…';
+    await Store.Sync.flush();
+    var left = Store.queue.length;
+    if (!left) {
+      toast('اترفع كله ✓');
+      Store.Sync.pull().then(function () { renderBanner(); renderCounter(); renderStudents(); renderReports(); });
+    } else {
+      toast('لسه ' + left + ' مش مرفوعين — ' + (Store.cfg.lastError || 'مفيش نت'));
+    }
+    renderBanner();
+  };
 }
 
 /* ---------- counter ---------- */
@@ -278,6 +311,9 @@ function handleCode(raw, fromCamera) {
   if (res.status === 'ok') {
     beep('ok');
     showResult('ok', res.student.name, 'اتسجل حاضر · ' + res.at);
+  } else if (res.status === 'nostore') {
+    beep('bad');
+    showResult('bad', 'مش قادر أحفظ', 'مساحة التخزين على الموبايل مليانة أو ممنوعة. فضّي مساحة أو امسح بيانات الموقع وجرب تاني.');
   } else if (res.status === 'duplicate') {
     beep('dup');
     showResult('dup', res.student.name, 'متسجل حاضر قبل كده النهاردة · ' + res.at);
@@ -855,6 +891,9 @@ function init() {
     if (document.hidden) stopCam();
   });
   window.addEventListener('online', function () { Store.Sync.flush(); renderBanner(); });
+  setInterval(function () {
+    if (el('scan') && !el('scan').classList.contains('hidden')) renderBanner();
+  }, 20000);
   window.addEventListener('offline', function () { toast('مفيش نت — التسجيل شغال ومحفوظ'); });
 
   window.__hudoorSyncDone = function () { renderBanner(); renderCounter(); };
