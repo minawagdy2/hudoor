@@ -91,6 +91,7 @@ function go(name) {
   if (name === 'subjects') { SchoolUI.renderSubjects(); }
   if (name === 'grades') { SchoolUI.renderGrades(); }
   if (name === 'final') { SchoolUI.renderFinal(); }
+  if (name === 'staff') { SchoolUI.renderStaff(); }
   window.scrollTo({ top: 0 });
 }
 
@@ -739,15 +740,18 @@ function applyRole() {
     var t = tabFor(name);
     if (t) t.classList.toggle('hidden', !on);
   };
-  show('scan', admin);
-  show('students', admin);
-  show('reports', admin);
+  show('scan', School.can('attendance'));
+  show('reports', School.can('attendance'));
+  show('students', admin || School.can('students'));
   show('final', admin);
+  show('staff', admin);
   show('subjects', true);
   var newBtn = el('newSubjectBtn');
   if (newBtn) newBtn.parentNode.parentNode.style.display = admin ? '' : 'none';
   if (!admin) {
     // a lecturer lands on their subjects, not on a scanner they may not use
+    go('subjects');
+  } else if (!School.can('attendance')) {
     go('subjects');
   }
 }

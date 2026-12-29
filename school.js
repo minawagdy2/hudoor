@@ -31,16 +31,39 @@ var School = (function () {
 
     async load() {
       var uid = Store.Auth.userId();
-      var rows = await rest('staff?select=id,email,name,role&id=eq.' + q(uid));
+      var cols = 'id,email,name,role,perm_attendance,perm_marks,perm_students';
+      var rows = await rest('staff?select=' + cols + '&id=eq.' + q(uid));
       S.me = (rows && rows[0]) || { id: uid, role: 'lecturer', email: Store.Auth.email() };
       S.role = S.me.role === 'admin' ? 'admin' : 'lecturer';
       if (S.role === 'admin') {
-        try { S.staff = await rest('staff?select=id,email,name,role&order=role.asc,email.asc'); } catch (e) { S.staff = []; }
+        try { S.staff = await rest('staff?select=' + cols + '&order=role.asc,email.asc'); } catch (e) { S.staff = []; }
       }
       return S.me;
     },
 
     isAdmin() { return S.role === 'admin'; },
+
+    /* the same three flags the database checks, so the screen agrees with it */
+    can(perm) {
+      if (S.role === 'admin') return true;
+      if (!S.me) return false;
+      if (perm === 'attendance') return !!S.me.perm_attendance;
+      if (perm === 'marks') return !!S.me.perm_marks;
+      if (perm === 'students') return !!S.me.perm_students;
+      return false;
+    },
+
+    async loadStaff() {
+      var cols = 'id,email,name,role,perm_attendance,perm_marks,perm_students';
+      S.staff = await rest('staff?select=' + cols + '&order=role.asc,email.asc');
+      return S.staff;
+    },
+
+    async setPerm(id, perm, on) {
+      var body = {};
+      body['perm_' + perm] = !!on;
+      await rest('staff?id=eq.' + q(id), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: body });
+    },
 
     async loadSubjects() {
       S.subjects = await rest('subjects?select=id,name,lecturer_id,created_at&order=name.asc');

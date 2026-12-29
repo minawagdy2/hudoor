@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=22">
+<link rel="stylesheet" href="app.css?v=23">
 </head>
 <body>
 
@@ -253,6 +253,15 @@
     <div id="finalWrap"></div>
   </section>
 
+  <!-- ============ المحاضرين والصلاحيات ============ -->
+  <section class="screen" id="s-staff">
+    <div class="card">
+      <div class="cardtitle">المحاضرين والصلاحيات</div>
+      <p class="muted small">شغّل أو اقفل أي صلاحية، وبتتطبق على طول — من قاعدة البيانات نفسها، مش من الشاشة بس.</p>
+    </div>
+    <div id="staffList"></div>
+  </section>
+
 </main>
 
 <nav class="tabbar">
@@ -261,6 +270,7 @@
   <button class="tab" data-go="reports"><span>📊</span>التقارير</button>
   <button class="tab hidden" data-go="subjects"><span>📚</span>المواد</button>
   <button class="tab hidden" data-go="final"><span>🎓</span>النتيجة</button>
+  <button class="tab hidden" data-go="staff"><span>🔑</span>المحاضرين</button>
   <button class="tab" data-go="settings"><span>⚙</span>الإعدادات</button>
 </nav>
 
@@ -268,13 +278,13 @@
 <div id="toast" class="toast hidden"></div>
 <canvas id="canvas" class="hidden"></canvas>
 
-<script src="config.js?v=22"></script>
-<script src="vendor/jsQR.js?v=22"></script>
-<script src="vendor/qrcode.js?v=22"></script>
-<script src="template.js?v=22"></script>
-<script src="store.js?v=22"></script>
-<script src="app.js?v=22"></script>
-<script src="school.js?v=22"></script>
-<script src="schoolui.js?v=22"></script>
+<script src="config.js?v=23"></script>
+<script src="vendor/jsQR.js?v=23"></script>
+<script src="vendor/qrcode.js?v=23"></script>
+<script src="template.js?v=23"></script>
+<script src="store.js?v=23"></script>
+<script src="app.js?v=23"></script>
+<script src="school.js?v=23"></script>
+<script src="schoolui.js?v=23"></script>
 </body>
 </html>

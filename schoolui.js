@@ -70,6 +70,12 @@ var SchoolUI = (function () {
 
   async function renderGrades() {
     var wrap = el('gradesWrap');
+    if (!School.can('marks')) {
+      wrap.innerHTML = '<div class="card"><p class="muted">مش مسموح لك تدخل درجات. ' +
+        'مسؤول المركز اللي بيدّي الصلاحية دي، ولو كانت شغالة قبل كده وبقت مقفولة، كلّم المسؤول.</p></div>';
+      el('gradesAdminBar').classList.add('hidden');
+      return;
+    }
     wrap.innerHTML = '<p class="muted small">بيحمّل…</p>';
     var admin = School.isAdmin();
     el('gradesAdminBar').classList.toggle('hidden', !admin);
@@ -291,6 +297,57 @@ var SchoolUI = (function () {
     };
   }
 
+  /* ---------------- lecturers and permissions (admin) ---------------- */
+  var PERMS = [
+    { key: 'attendance', label: 'ياخد حضور وغياب', hint: 'يسكان الكروت ويشوف الحضور والتقارير' },
+    { key: 'marks', label: 'يدخل درجات', hint: 'درجات مادته هو بس' },
+    { key: 'students', label: 'يضيف ويعدّل طلاب', hint: 'يضيف أسماء أو يعدّل كود طالب' }
+  ];
+
+  async function renderStaff() {
+    var box = el('staffList');
+    if (!box) return;
+    if (!School.isAdmin()) return;
+    box.innerHTML = '<p class="muted small">بيحمّل…</p>';
+    var rows;
+    try { rows = await School.loadStaff(); } catch (e) {
+      box.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>';
+      return;
+    }
+    var lecturers = rows.filter(function (r) { return r.role !== 'admin'; });
+    if (!lecturers.length) {
+      box.innerHTML = '<div class="card"><p class="muted">لسه مفيش محاضرين. ضيف واحد من المواد ← "+ حساب محاضر".</p></div>';
+      return;
+    }
+    box.innerHTML = lecturers.map(function (r) {
+      return '<div class="card">' +
+        '<div class="subjname">' + esc(r.name || r.email) + '</div>' +
+        '<div class="muted small" dir="ltr" style="text-align:right">' + esc(r.email) + '</div>' +
+        '<div class="permlist">' + PERMS.map(function (pm) {
+          var on = !!r['perm_' + pm.key];
+          return '<label class="permrow"><span><b>' + esc(pm.label) + '</b><span class="muted small">' + esc(pm.hint) + '</span></span>' +
+            '<input type="checkbox" class="permsw" data-id="' + esc(r.id) + '" data-perm="' + esc(pm.key) + '"' + (on ? ' checked' : '') + '></label>';
+        }).join('') + '</div></div>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.permsw'), function (sw) {
+      sw.onchange = async function () {
+        var id = sw.getAttribute('data-id');
+        var perm = sw.getAttribute('data-perm');
+        var on = sw.checked;
+        sw.disabled = true;
+        try {
+          await School.setPerm(id, perm, on);
+          toast(on ? 'اتسمح' : 'اتقفل');
+        } catch (e) {
+          sw.checked = !on;
+          toast('مش قادر: ' + (e.message || ''));
+        } finally {
+          sw.disabled = false;
+        }
+      };
+    });
+  }
+
   /* ---------------- add a lecturer account (admin) ---------------- */
   function suggestPassword() {
     var abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -407,6 +464,7 @@ var SchoolUI = (function () {
     openNewSubject: openNewSubject,
     openNewLecturer: openNewLecturer,
     renderFinal: renderFinal,
+    renderStaff: renderStaff,
     currentTerm: currentTerm
   };
 })();
