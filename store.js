@@ -472,7 +472,7 @@ var Store = (function () {
       var res = await this.rest('attendance?on_conflict=day,student_id', {
         method: 'POST',
         headers: { 'Prefer': 'resolution=ignore-duplicates,return=representation' },
-        body: { day: day, student_id: item.studentId, code: item.code, by_name: item.by || '' }
+        body: { day: day, student_id: item.studentId, code: item.code, by_name: item.by || cfg.staff || Auth.email() || '' }
       });
       if (res && res.length) return { status: 'ok', day: day, at: hmFromStamp(res[0].at), code: item.code };
       // already recorded (this device or another one)
@@ -540,29 +540,30 @@ var Store = (function () {
   }
 
   function applyServerStudents(serverList) {
-    var byCodeMap = {};
-    students.forEach(function (s) { byCodeMap[s.code] = s; });
+    // match by id only. Two different students can share a code (one typed by
+    // hand on another device), and merging them by code used to move one
+    // student's attendance onto the other.
+    var byIdMap = {};
+    students.forEach(function (s) { byIdMap[s.id] = s; });
     var serverIds = {};
     serverList.forEach(function (srv) {
       serverIds[srv.id] = 1;
-      var local = byCodeMap[normCode(srv.code)];
+      var local = byIdMap[srv.id];
       if (local) {
-        if (local.id !== srv.id) remapId(local.id, srv.id);
         local.code = normCode(srv.code);
         local.name = srv.name;
         local.active = srv.active !== false;
+        delete local.pendingCreate;
       } else {
         students.push({ id: srv.id, code: normCode(srv.code), name: srv.name, active: srv.active !== false });
       }
     });
-    // the server is the roster: keep only students this device created and has
-    // not managed to send yet. Anything else it does not know was deleted elsewhere.
+    // the server is the roster: keep only this device's own unsent students
     var seenIds = {};
     students = students.filter(function (s) {
       if (seenIds[s.id]) return false;
       seenIds[s.id] = 1;
-      if (serverSeen[s.id]) return true;
-      return !!s.pendingCreate;
+      return !!serverIds[s.id] || !!s.pendingCreate;
     });
     saveStudents();
   }
@@ -683,11 +684,21 @@ var Store = (function () {
           lastErr = e.message || String(e);
           // the code already exists on the server under another id: adopt that row
           if (e && e.code === '23505') {
+            // this code already belongs to another student on the server: our
+            // row is a duplicate, so drop it instead of merging two people
             try {
               var rows = await a.rest('students?select=id,code&code=eq.' + encodeURIComponent(st.code));
               if (rows && rows.length) {
-                remapId(st.id, rows[0].id);
                 serverSeen[rows[0].id] = 1;
+                var kept = [];
+                queue.forEach(function (q) {
+                  if (q.studentId === st.id) { q.reason = 'كود مكرر لطالب تاني'; blocked.push(q); }
+                  else kept.push(q);
+                });
+                queue = kept;
+                saveQueue(); saveBlocked();
+                students = students.filter(function (x) { return x.id !== st.id; });
+                saveStudents();
                 done++;
               }
             } catch (e2) { lastErr = e2.message || lastErr; }
@@ -777,12 +788,16 @@ var Store = (function () {
         var rows = (res && res.added) || [];
         rows.forEach(function (row) {
           var local = null;
-          students.forEach(function (s) { if (s.code === row.code && s.id !== row.id) local = local || s; });
+          students.forEach(function (s) {
+            if (s.id === row.id) return;
+            if (s.code !== row.code) return;
+            if (!s.pendingCreate) return;
+            local = local || s;
+          });
           if (local) {
-            // the database already had this code: adopt its id and drop our copy
             remapId(local.id, row.id);
             var dup = byId(row.id);
-            if (dup) { dup.name = row.name; dup.active = row.active !== false; }
+            if (dup) { dup.name = row.name; dup.active = row.active !== false; delete dup.pendingCreate; }
           }
         });
         serverSeen = serverSeen || {};
