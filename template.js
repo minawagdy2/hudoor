@@ -22,16 +22,21 @@ var CardTemplate = (function () {
 
   // the centre's own card: 1011 x 639 px, landscape.
   // QR sits in the rounded frame on the left, the name to the left of "الاسم:".
+  /* measured off his second PDF (261 x 161.25 pt = 92.08 x 56.88 mm,
+     rendered at 300 dpi -> 1088 x 672 px):
+       QR corner frame   x 85..420, y 235..565
+       "الاسم:" ink      x 902..1017, y 313..359
+       "الرقم:" ink      x 919..1017, y 428..484 */
   var DESIGN = {
     mode: 'design',
     image: 'assets/card-design.png',
-    aspect: 0.6298,       // 638 / 1013 (85.6 x 54 mm)
-    cardW: 85.6,          // mm — the card's true size
-    cardH: 54,            // mm
+    aspect: 0.6176,       // 672 / 1088
+    cardW: 92.08,         // mm — the card's true size
+    cardH: 56.88,         // mm
     perRow: 2,
-    name: { right: 16.3, y: 52, w: 36, size: 5.6, min: 3.3, color: '#7d4f38', align: 'right' },
-    qr: { x: 23.94, y: 46.7, size: 24.7 },
-    code: { show: false, x: 50, y: 92, size: 4 }
+    name: { right: 81.2, y: 50.0, w: 41.5, size: 5.9, min: 3.4, color: '#7d4f38', align: 'right' },
+    qr: { x: 23.2, y: 59.5, size: 26.4 },
+    code: { show: true, right: 81.2, y: 67.9, size: 4.6, color: '#7d4f38', align: 'right' }
   };
 
   var DEFAULTS = JSON.parse(JSON.stringify(DESIGN));
@@ -176,17 +181,22 @@ var CardTemplate = (function () {
 
   /* ---------- the centre's card: fixed design, name right of the label ---------- */
   function designHTML(st, t, w) {
-    var qrSize = (w * (t.qr.size || 28.5) / 100).toFixed(2);
-    var boxW = w * (t.name.w || 38.5) / 100;
-    var fit = fitName(st.name, boxW, w * (t.name.size || 5.6) / 100, w * (t.name.min || 3) / 100);
+    var qrSize = (w * (t.qr.size || 26.4) / 100).toFixed(2);
+    var boxW = w * (t.name.w || 41.5) / 100;
+    var fit = fitName(st.name, boxW, w * (t.name.size || 5.9) / 100, w * (t.name.min || 3.4) / 100);
     var fs = fit.size.toFixed(2);
     var txt = fit.lines === 2 ? (fit.a + '<br>' + fit.b) : esc(st.name);
     var out = '<img class="tbg" src="' + t.image + '" alt="">';
-    out += '<div class="tname rtl" style="right:' + (t.name.right || 16.3) + '%;top:' + (t.name.y || 51.8) + '%;width:' +
-      (t.name.w || 38.5) + '%;font-size:' + fs + 'mm;line-height:' + (fit.lines === 2 ? 1.05 : 1.1) + ';color:' +
+    out += '<div class="tname rtl" style="right:' + (t.name.right || 81.2) + '%;top:' + (t.name.y || 50) + '%;width:' +
+      (t.name.w || 41.5) + '%;font-size:' + fs + 'mm;line-height:' + (fit.lines === 2 ? 1.05 : 1.1) + ';color:' +
       (t.name.color || '#7d4f38') + '">' + txt + '</div>';
     out += '<div class="tqr" style="' + pos(t.qr.x, t.qr.y) + ';width:' + qrSize + 'mm;height:' + qrSize +
       'mm;padding:0;background:transparent">' + qrSVG(st.code) + '</div>';
+    if (t.code && t.code.show !== false) {
+      out += '<div class="tcode rtl" style="right:' + (t.code.right || 81.2) + '%;top:' + (t.code.y || 67.9) +
+        '%;font-size:' + (w * (t.code.size || 4.6) / 100).toFixed(2) + 'mm;color:' + (t.code.color || '#7d4f38') +
+        '">' + esc(st.code) + '</div>';
+    }
     return out;
   }
 
@@ -216,7 +226,8 @@ var CardTemplate = (function () {
     '.cardbox .tname.rtl{transform:translateY(-50%);text-align:right;direction:rtl;white-space:normal;overflow:visible;max-height:none;font-family:"HudoorCard","Segoe UI","Noto Naskh Arabic",system-ui,sans-serif;font-weight:700}',
     '.cardbox .tqr{position:absolute;transform:translate(-50%,-50%);background:#fff;padding:1.2%;border-radius:2%}',
     '.cardbox .tqr svg{width:100%;height:100%;display:block}',
-    '.cardbox .tcode{position:absolute;transform:translate(-50%,-50%);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.1em;text-align:center}'
+    '.cardbox .tcode{position:absolute;transform:translate(-50%,-50%);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.1em;text-align:center}',
+    '.cardbox .tcode.rtl{transform:translateY(-50%);text-align:right;font-family:"HudoorCard","Segoe UI",system-ui,sans-serif;font-weight:700;letter-spacing:0.04em;direction:ltr}'
   ].join('\n');
 
   function injectCSS(doc) {

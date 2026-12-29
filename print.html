@@ -26,10 +26,24 @@
   @page{size:A4;margin:6mm}
   @media print{
     body{background:#fff}
-    .bar,.hint{display:none}
+    .bar,.hint,.setbar{display:none}
     .sheet{margin:0;padding:0;box-shadow:none;max-width:none}
     .grid{gap:3mm;zoom:1 !important}
   }
+  /* one card per page, at the card's own size */
+  body.mode-card .sheet{margin:0 auto;padding:0;background:transparent;box-shadow:none;max-width:none}
+  body.mode-card .grid{display:block;gap:0;zoom:1 !important}
+  body.mode-card .slot{outline:none;margin:0 auto 4mm}
+  body.mode-card .hint{display:none}
+  @media print{
+    body.mode-card .slot{margin:0;page-break-after:always;break-after:page}
+    body.mode-card .slot:last-child{page-break-after:auto;break-after:auto}
+  }
+  .setbar{max-width:210mm;margin:8px auto 0;padding:8px 12px;background:#fff;border:1px solid #e8ddc9;border-radius:10px;font-size:13.5px;color:#4d2c17;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .setbar b{color:#3a2112}
+  .setbar .modes{margin-inline-start:auto;display:flex;gap:6px}
+  .setbar .modes button{padding:7px 12px;border-radius:8px;border:1px solid #dcc9a5;background:#fff;font-family:inherit;font-size:13px}
+  .setbar .modes button.on{background:#3a2112;color:#f0d79a;border-color:#3a2112}
 </style>
 </head>
 <body>
@@ -39,17 +53,49 @@
   <button id="print">طباعة / PDF</button>
   <button id="back" class="ghost">رجوع</button>
 </div>
-<div class="hint">اطبع الورق، قص الكروت، ووزّعها. كل كارت فيه كود الطالب اللي بيتسكان. التصميم بيتظبط من الإعدادات في التطبيق.</div>
+<div class="setbar">
+  <span id="setInfo">—</span>
+  <span class="modes">
+    <button id="mCard" class="on">كارت لكل صفحة</button>
+    <button id="mA4">شيت A4</button>
+  </span>
+</div>
+<div class="hint">في وضع "كارت لكل صفحة": اضغط طباعة واختار «حفظ كـ PDF» — كل صفحة في الـPDF بتطلع بمقاس الكارت بالظبط. وفي وضع الشيت: ورق A4 بمقاس 100%.</div>
 <div class="sheet"><div class="grid" id="grid"></div></div>
 
-<script src="vendor/qrcode.js?v=28"></script>
-<script src="template.js?v=28"></script>
-<script src="store.js?v=28"></script>
+<script src="vendor/qrcode.js?v=29"></script>
+<script src="template.js?v=29"></script>
+<script src="store.js?v=29"></script>
 <script>
 (function () {
   CardTemplate.injectCSS(document);
   var tpl = CardTemplate.load();
   var list = [];
+  var mode = 'card';
+
+  /* the set to print comes from the students screen; empty means everyone */
+  function readSet() {
+    var ids = null;
+    try { ids = JSON.parse(localStorage.getItem('hudoor.printset.v1') || 'null'); } catch (e) { ids = null; }
+    return Array.isArray(ids) && ids.length ? ids : null;
+  }
+
+  function applyMode() {
+    document.body.classList.toggle('mode-card', mode === 'card');
+    document.getElementById('mCard').classList.toggle('on', mode === 'card');
+    document.getElementById('mA4').classList.toggle('on', mode === 'a4');
+    var st = document.getElementById('pageCss');
+    if (!st) { st = document.createElement('style'); st.id = 'pageCss'; document.head.appendChild(st); }
+    st.textContent = mode === 'card'
+      ? '@page{size:' + tpl.cardW + 'mm ' + (tpl.cardH || (tpl.cardW * tpl.aspect)).toFixed(2) + 'mm;margin:0}'
+      : '@page{size:A4;margin:6mm}';
+    var slotW = mode === 'card' ? tpl.cardW : 0;
+    document.querySelectorAll('.slot').forEach(function (sl) {
+      sl.style.width = mode === 'card' ? tpl.cardW + 'mm' : '';
+      sl.style.height = mode === 'card' ? (tpl.cardH || tpl.cardW * tpl.aspect).toFixed(2) + 'mm' : '';
+    });
+    fit();
+  }
 
   function render() {
     var q = (document.getElementById('q').value || '').trim().toLowerCase();
@@ -75,6 +121,11 @@
 
   // shrink the preview so a phone shows whole cards; printing always uses real mm
   function fit() {
+    if (mode === 'card') {
+      var g = document.getElementById('grid');
+      if (g) g.style.zoom = window.innerWidth < (tpl.cardW * 96 / 25.4 + 20) ? (window.innerWidth - 24) / (tpl.cardW * 96 / 25.4) : 1;
+      return;
+    }
     var grid = document.getElementById('grid');
     var sheet = document.querySelector('.sheet');
     if (!grid || !sheet) return;
@@ -91,8 +142,19 @@
   document.getElementById('back').onclick = function () { location.href = 'index.html'; };
   document.getElementById('q').oninput = render;
 
-  list = Store.activeStudents().sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
+  var wanted = readSet();
+  var all = Store.activeStudents().sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
+  list = wanted ? all.filter(function (s) { return wanted.indexOf(s.id) >= 0; }) : all;
+  var info = document.getElementById('setInfo');
+  if (info) {
+    var names = list.slice(0, 3).map(function (s) { return s.name; }).join('، ');
+    info.innerHTML = (wanted ? 'هتطبع <b>' + list.length + '</b> كارت (المحدد)' : 'هتطبع <b>' + list.length + '</b> كارت (كل الطلاب)') +
+      (list.length ? ' — ' + names + (list.length > 3 ? ' و' + (list.length - 3) + ' غيرهم' : '') : '');
+  }
+  document.getElementById('mCard').onclick = function () { mode = 'card'; applyMode(); };
+  document.getElementById('mA4').onclick = function () { mode = 'a4'; applyMode(); };
   render();
+  applyMode();
 
   // pick up a design changed in another tab
   window.addEventListener('storage', function (e) {
