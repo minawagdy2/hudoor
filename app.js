@@ -370,39 +370,56 @@ function studentMenu(id) {
   el('ovClose').onclick = closeSheet;
 }
 
-function renameStudent(id) {
-  var s = Store.byId(id);
-  var n = prompt('الاسم الجديد', s.name);
-  if (!n || !n.trim()) return;
-  var r = Store.updateStudent(id, { name: n.trim() });
-  if (!r.ok) { toast(r.error); return; }
-  Store.Sync.pushStudent({ id: id, name: s.name });
-  closeSheet(); renderStudents();
-  toast('الاسم اتغير');
-}
+function renameStudent(id) { editStudent(id, 'name'); }
+function recodeStudent(id) { editStudent(id, 'code'); }
 
-function recodeStudent(id) {
+function editStudent(id, field) {
   var s = Store.byId(id);
-  var v = prompt('كود الطالب الجديد (الـQR هيبقى بالكود ده)', s.code);
-  if (!v) return;
-  var code = Store.normCode(v);
-  if (!code) { toast('الكود فاضي'); return; }
-  if (code === s.code) { closeSheet(); return; }
-  var old = s.code;
-  var r = Store.updateStudent(id, { code: code });
-  if (!r.ok) { toast(r.error); return; }
-  var newCode = s.code;
-  closeSheet();
-  renderStudents();
-  toast('الكود اتغير — اطبع كارت جديد من "كروت QR"');
-  Store.Sync.pushStudent({ id: id, code: newCode }).then(function (res) {
-    if (res && res.ok === false) {
-      Store.updateStudent(id, { code: old });
-      Store.Sync.pushStudent({ id: id, code: old });
-      renderStudents();
-      toast('قاعدة البيانات رفضت الكود ده: ' + res.error);
+  if (!s) return;
+  var isCode = field === 'code';
+  openSheet(
+    '<h3>' + (isCode ? 'تغيير الكود' : 'تغيير الاسم') + '</h3>' +
+    '<p class="muted small">' + esc(s.name) + ' · ' + esc(s.code) + '</p>' +
+    '<label>' + (isCode ? 'الكود الجديد (الكارت والـQR هيبقوا بالكود ده)' : 'الاسم الجديد') + '</label>' +
+    '<input id="ovField" value="' + esc(isCode ? s.code : s.name) + '"' + (isCode ? ' dir="ltr" autocapitalize="characters" spellcheck="false"' : '') + '>' +
+    (isCode ? '<p class="muted small">حضور الطالب القديم بيفضل معاه - الكود مجرد ملصق على الكارت.</p>' : '') +
+    '<div class="row"><button class="btn primary" id="ovSave">حفظ</button>' +
+    '<button class="btn ghost" id="ovCancel">إلغاء</button></div>' +
+    (isCode ? '<div class="row"><button class="btn ghost" id="ovGen">كود عشوائي جديد</button></div>' : '')
+  );
+  var f = el('ovField');
+  f.focus();
+  if (isCode) { try { f.setSelectionRange(0, f.value.length); } catch (e) {} }
+  var gen = el('ovGen');
+  if (gen) gen.onclick = function () { f.value = Store.newCode(); f.focus(); };
+  el('ovCancel').onclick = closeSheet;
+  el('ovSave').onclick = function () {
+    var v = f.value.trim();
+    if (!v) { toast('اكتب حاجة الأول'); return; }
+    if (isCode) {
+      var code = Store.normCode(v);
+      if (code === s.code) { closeSheet(); return; }
+      var old = s.code;
+      var r = Store.updateStudent(id, { code: code });
+      if (!r.ok) { toast(r.error); return; }
+      closeSheet(); renderStudents();
+      toast('الكود اتغير - اطبع كارت جديد من "كروت QR"');
+      Store.Sync.pushStudent({ id: id, code: s.code }).then(function (res) {
+        if (res && res.ok === false) {
+          Store.updateStudent(id, { code: old });
+          Store.Sync.pushStudent({ id: id, code: old });
+          renderStudents();
+          toast('قاعدة البيانات رفضت الكود ده: ' + res.error);
+        }
+      });
+    } else {
+      var rr = Store.updateStudent(id, { name: v });
+      if (!rr.ok) { toast(rr.error); return; }
+      Store.Sync.pushStudent({ id: id, name: s.name });
+      closeSheet(); renderStudents();
+      toast('الاسم اتغير');
     }
-  });
+  };
 }
 
 /* ---------- reports ---------- */
