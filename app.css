@@ -590,3 +590,8 @@ body{
 .scanner{background:#0a0a0a}
 input,textarea,select,.result{background-color:#fff}
 .gate input{background:#fff}
+
+/* a touch more of the pattern through the card surface (still above 86% opaque) */
+.card{background:rgba(255,253,249,.87)}
+.item{background:rgba(255,255,255,.90)}
+.summary div{background:rgba(255,255,255,.89)}
