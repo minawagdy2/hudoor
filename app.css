@@ -459,3 +459,7 @@ body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
   inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);
   width:64%;height:auto;aspect-ratio:1/1;max-width:none;max-height:none;
 }
+
+/* buttons in a row share the row evenly, so no ragged wrap */
+.row > .btn{flex:1 1 0;min-width:0}
+.row > .btn.wide{flex:1 1 0}
