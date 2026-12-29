@@ -20,12 +20,6 @@ function fmtDay(iso) {
   var d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
   return new Intl.DateTimeFormat(LATN, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
 }
-function fmtDayShort(iso) {
-  if (!iso) return '';
-  var p = iso.split('-').map(Number);
-  var d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
-  return new Intl.DateTimeFormat(LATN, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(d);
-}
 function shiftDay(iso, n) {
   var p = iso.split('-').map(Number);
   var d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n));
@@ -39,7 +33,7 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function () { t.classList.add('hidden'); }, 2600);
+  toastTimer = setTimeout(function () { t.classList.add('hidden'); }, 2800);
 }
 function openSheet(html) {
   el('overlayBody').innerHTML = html;
@@ -50,8 +44,18 @@ function closeSheet() {
   el('overlayBody').innerHTML = '';
 }
 
-/* ---------- sound ---------- */
+/* ---------- sound (needs a user gesture on iOS to be allowed) ---------- */
 var actx = null;
+function unlockAudio() {
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    var o = actx.createOscillator(), g = actx.createGain();
+    g.gain.value = 0.0001;
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + 0.01);
+  } catch (e) {}
+}
 function beep(kind) {
   try {
     if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -82,7 +86,7 @@ function go(name) {
   if (name !== 'scan') stopCam();
   if (name === 'students') renderStudents();
   if (name === 'reports') renderReports();
-  if (name === 'settings') renderSettings();
+  if (name === 'settings') { renderSettings(); renderDesigner(); }
   if (name === 'scan') { renderCounter(); renderBanner(); }
   window.scrollTo({ top: 0 });
 }
@@ -96,12 +100,12 @@ function renderBanner() {
   var remote = Store.remoteReady();
   var pending = Store.queue.length;
   if (!remote) {
-    b.innerHTML = 'الحضور بيتسجل على الموبايل ده بس. <a href="#" id="bannerSetup">وصّل الشيت المشترك</a> عشان كل الأجهزة تشوف نفس الحضور.';
+    b.innerHTML = 'الحضور بيتسجل على الموبايل ده بس. <a href="#" id="bannerSetup">وصّل قاعدة البيانات</a> عشان كل الأجهزة تشوف نفس الحضور.';
     b.classList.remove('hidden');
     var a = el('bannerSetup');
     if (a) a.onclick = function (e) { e.preventDefault(); go('settings'); };
   } else if (pending) {
-    b.innerHTML = 'فيه ' + pending + ' تسجيل لسه بيتبعت للشيت…';
+    b.innerHTML = 'فيه ' + pending + ' تسجيل لسه بيتبعت…';
     b.classList.remove('hidden');
   } else {
     b.classList.add('hidden');
@@ -126,17 +130,23 @@ function showResult(kind, title, sub) {
   r.innerHTML = '<div class="big">' + esc(title) + '</div>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '');
   r.classList.remove('hidden');
   clearTimeout(resultTimer);
-  resultTimer = setTimeout(function () { r.classList.add('hidden'); }, 3200);
+  resultTimer = setTimeout(function () { r.classList.add('hidden'); }, 3600);
 }
 
 /* ---------- scanning ---------- */
-var cam = { stream: null, running: false, detector: null, raf: 0, lastCode: '', lastAt: 0, paused: false, wakeLock: null, track: null };
+var cam = {
+  stream: null, running: false, detector: null, detectorFails: 0, raf: 0,
+  lastCode: '', lastAt: 0, paused: false, wakeLock: null, track: null, jsOnly: false
+};
+
+try { cam.jsOnly = /[?&]forcejs=1/.test(location.search); } catch (e) {}
 
 async function openCam() {
   if (cam.running) return;
+  unlockAudio();
   var video = el('video');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    showResult('bad', 'الكاميرا مش متاحة', 'المتصفح ده مش بيدعم الكاميرا. استخدم خانة الكود تحت.');
+    showResult('bad', 'الكاميرا مش متاحة', 'المتصفح ده مش بيدعم الكاميرا. استخدم "سكان من صورة" أو اكتب الكود تحت.');
     return;
   }
   try {
@@ -148,7 +158,7 @@ async function openCam() {
     try {
       cam.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
     } catch (e2) {
-      showResult('bad', 'مش قادر أفتح الكاميرا', 'اتأكد إنك سامح للموقع بالكاميرا من إعدادات المتصفح.');
+      showResult('bad', 'مش قادر أفتح الكاميرا', 'اتأكد إنك سامح للموقع بالكاميرا، أو استخدم "سكان من صورة".');
       return;
     }
   }
@@ -165,11 +175,12 @@ async function openCam() {
     } catch (e) {}
   }
   cam.running = true;
-  if ('BarcodeDetector' in window) {
+  cam.detector = null;
+  if (!cam.jsOnly && 'BarcodeDetector' in window) {
     try { cam.detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { cam.detector = null; }
   }
   try {
-    if ('wakeLock' in navigator) cam.wakeLock = await navigator.wakeLock.request('screen');
+    if ('wakeLock' in navigator && navigator.wakeLock.request) cam.wakeLock = await navigator.wakeLock.request('screen');
   } catch (e) {}
   loopScan();
 }
@@ -193,35 +204,61 @@ async function loopScan() {
   if (!cam.running) return;
   cam.raf = requestAnimationFrame(loopScan);
   var now = Date.now();
-  if (now - lastScanAt < 110) return;
+  var gap = cam.detector ? 110 : 150;      // the JS decoder is the heavier path
+  if (now - lastScanAt < gap) return;
   lastScanAt = now;
   if (cam.paused) return;
   var video = el('video');
   if (!video.videoWidth) return;
   var text = '';
-  try {
-    if (cam.detector) {
+  if (cam.detector) {
+    try {
       var codes = await cam.detector.detect(video);
       if (codes && codes.length) text = codes[0].rawValue || '';
-    } else {
-      text = scanWithJsQR(video);
+      cam.detectorFails = 0;
+    } catch (e) {
+      cam.detectorFails++;
+      if (cam.detectorFails > 5) cam.detector = null;   // fall back to the JS decoder
     }
-  } catch (e) {}
+  } else {
+    text = scanVideoWithJsQR(video);
+  }
   if (text) onScan(text);
 }
 
-function scanWithJsQR(video) {
+function grabFrame(video, maxSide) {
   var c = el('canvas');
   var w = video.videoWidth, h = video.videoHeight;
-  if (!w || !h) return '';
-  var scale = Math.min(1, 720 / w);
+  if (!w || !h) return null;
+  var scale = Math.min(1, maxSide / Math.max(w, h));
   var cw = Math.round(w * scale), ch = Math.round(h * scale);
   if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
   var ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(video, 0, 0, cw, ch);
-  var img = ctx.getImageData(0, 0, cw, ch);
+  return { ctx: ctx, w: cw, h: ch };
+}
+
+function scanVideoWithJsQR(video) {
   if (typeof jsQR !== 'function') return '';
-  var found = jsQR(img.data, cw, ch, { inversionAttempts: 'dontInvert' });
+  var f = grabFrame(video, 640);
+  if (!f) return '';
+  var img = f.ctx.getImageData(0, 0, f.w, f.h);
+  var found = jsQR(img.data, f.w, f.h, { inversionAttempts: 'dontInvert' });
+  return found && found.data ? found.data : '';
+}
+
+/* decode a still photo — the fallback when the camera will not open,
+   and the same code path an iPhone uses for live scanning */
+function decodeImage(img) {
+  if (typeof jsQR !== 'function') return '';
+  var c = el('canvas');
+  var scale = Math.min(1, 1200 / Math.max(img.width, img.height));
+  var cw = Math.round(img.width * scale), ch = Math.round(img.height * scale);
+  c.width = cw; c.height = ch;
+  var ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, cw, ch);
+  var data = ctx.getImageData(0, 0, cw, ch);
+  var found = jsQR(data.data, cw, ch, { inversionAttempts: 'attemptBoth' });
   return found && found.data ? found.data : '';
 }
 
@@ -232,7 +269,7 @@ function onScan(text) {
   cam.lastCode = code; cam.lastAt = now;
   cam.paused = true;
   handleCode(code, true);
-  setTimeout(function () { cam.paused = false; }, 1400);
+  setTimeout(function () { cam.paused = false; }, 1500);
 }
 
 /* ---------- the one action: mark someone present ---------- */
@@ -240,11 +277,10 @@ function handleCode(raw, fromCamera) {
   var res = Store.markLocal(raw);
   if (res.status === 'ok') {
     beep('ok');
-    showResult('ok', res.name, 'اتسجل حاضر · ' + res.at);
-    if (fromCamera) toast('');
+    showResult('ok', res.student.name, 'اتسجل حاضر · ' + res.at);
   } else if (res.status === 'duplicate') {
     beep('dup');
-    showResult('dup', res.name, 'متسجل حاضر قبل كده النهاردة · ' + res.at);
+    showResult('dup', res.student.name, 'متسجل حاضر قبل كده النهاردة · ' + res.at);
   } else {
     beep('bad');
     showResult('bad', 'الكود مش معروف', 'الكود: ' + res.code + ' — مش مسجل في الطلاب. سجّله من تبويب الطلاب.');
@@ -258,13 +294,16 @@ function handleCode(raw, fromCamera) {
 
 /* ---------- students screen ---------- */
 var stQuery = '';
+function sortedStudents() {
+  return Store.students.slice().sort(function (a, b) {
+    return String(a.name).localeCompare(String(b.name), 'ar');
+  });
+}
 function renderStudents() {
   var list = el('studentsList');
   var day = Store.dISO();
   var q = stQuery.trim().toLowerCase();
-  var all = Store.students.slice().sort(function (a, b) {
-    return String(a.name).localeCompare(String(b.name), 'ar');
-  });
+  var all = sortedStudents();
   var shown = all.filter(function (s) {
     if (!q) return s.active !== false;
     return (s.name || '').toLowerCase().indexOf(q) >= 0 || (s.code || '').toLowerCase().indexOf(q) >= 0;
@@ -279,59 +318,91 @@ function renderStudents() {
     return;
   }
   list.innerHTML = shown.map(function (s) {
-    var rec = Store.recOf(day, s.code);
+    var rec = Store.recOf(day, s.id);
     var chip = rec
       ? '<span class="chip ' + (rec.pending ? 'pend' : 'on') + '">' + (rec.pending ? 'بيتبعت' : 'حاضر ' + rec.t) + '</span>'
       : '<span class="chip off">' + (s.active === false ? 'موقوف' : 'غايب') + '</span>';
-    return '<div class="item" data-code="' + esc(s.code) + '">' +
+    return '<div class="item" data-id="' + esc(s.id) + '">' +
       '<div class="who"><div class="nm">' + esc(s.name) + '</div><div class="cd">' + esc(s.code) + '</div></div>' +
       chip +
-      '<button class="mini" data-act="menu" data-code="' + esc(s.code) + '">⋯</button>' +
+      '<button class="mini" data-act="menu" data-id="' + esc(s.id) + '">⋯</button>' +
       '</div>';
   }).join('');
 }
 
-function studentMenu(code) {
-  var s = Store.findStudent(code);
+function studentMenu(id) {
+  var s = Store.byId(id);
   if (!s) return;
   var day = Store.dISO();
-  var rec = Store.recOf(day, code);
+  var rec = Store.recOf(day, id);
   var present = !!rec;
-  var days = Object.keys(Store.att).sort().reverse().slice(0, 40);
-  var history = days.filter(function (d) { return Store.att[d] && Store.att[d][code]; });
+  var history = Store.historyFor(id);
   openSheet(
     '<h3>' + esc(s.name) + '</h3>' +
-    '<p class="muted small">' + esc(s.code) + ' · حاضر ' + history.length + ' مرة في آخر ' + days.length + ' يوم مسجل</p>' +
+    '<p class="muted small">' + esc(s.code) + ' · حاضر ' + history.length + ' مرة</p>' +
     '<div class="row">' +
     (present
       ? '<button class="btn danger" id="ovUnmark">شيل حضور النهاردة</button>'
       : '<button class="btn primary" id="ovMark">سجّل حاضر النهاردة</button>') +
+    '</div>' +
+    '<div class="row">' +
     '<button class="btn" id="ovRename">تغيير الاسم</button>' +
+    '<button class="btn gold" id="ovRecode">تغيير الكود</button>' +
     '</div>' +
     '<div class="row"><button class="btn ghost" id="ovStop">' + (s.active === false ? 'رجّعه للقايمة' : 'وقّفه من القايمة') + '</button>' +
     '<button class="btn ghost" id="ovClose">إغلاق</button></div>' +
     '<div class="cardtitle" style="margin-top:14px">آخر أيام الحضور</div>' +
-    '<div class="list">' + (history.length ? history.slice(0, 20).map(function (d) {
-      return '<div class="item"><div class="who"><div class="nm">' + fmtDay(d) + '</div></div><span class="chip on">' + esc((Store.att[d][code] || {}).t || '') + '</span></div>';
+    '<div class="list">' + (history.length ? history.slice(0, 24).map(function (d) {
+      return '<div class="item"><div class="who"><div class="nm">' + fmtDay(d) + '</div></div><span class="chip on">' + esc((Store.att[d][id] || {}).t || '') + '</span></div>';
     }).join('') : '<div class="muted small">مفيش حضور مسجل</div>') + '</div>'
   );
-  var m = el('ovMark'), u = el('ovUnmark'), r = el('ovRename'), st = el('ovStop');
-  if (m) m.onclick = function () { handleCode(code); closeSheet(); };
-  if (u) u.onclick = function () { Store.unmarkLocal(code, day); closeSheet(); renderStudents(); renderCounter(); renderReports(); };
+  var m = el('ovMark'), u = el('ovUnmark'), r = el('ovRename'), rc = el('ovRecode'), st = el('ovStop');
+  if (m) m.onclick = function () { handleCode(s.code); closeSheet(); };
+  if (u) u.onclick = function () { Store.unmarkLocal(id, day); closeSheet(); renderStudents(); renderCounter(); renderReports(); };
   if (st) st.onclick = function () {
-    Store.upsertStudent(code, s.name, s.active === false);
-    Store.Sync.pushStudent({ code: code, name: s.name, active: s.active !== false });
+    var next = s.active === false;
+    Store.updateStudent(id, { active: next });
+    Store.Sync.pushStudent({ id: id, active: next });
     closeSheet(); renderStudents(); renderCounter();
   };
-  if (r) r.onclick = function () {
-    var n = prompt('الاسم الجديد', s.name);
-    if (n && n.trim()) {
-      Store.upsertStudent(code, n.trim());
-      Store.Sync.pushStudent({ code: code, name: n.trim(), active: s.active !== false });
-      closeSheet(); renderStudents();
-    }
-  };
+  if (r) r.onclick = function () { renameStudent(id); };
+  if (rc) rc.onclick = function () { recodeStudent(id); };
   el('ovClose').onclick = closeSheet;
+}
+
+function renameStudent(id) {
+  var s = Store.byId(id);
+  var n = prompt('الاسم الجديد', s.name);
+  if (!n || !n.trim()) return;
+  var r = Store.updateStudent(id, { name: n.trim() });
+  if (!r.ok) { toast(r.error); return; }
+  Store.Sync.pushStudent({ id: id, name: s.name });
+  closeSheet(); renderStudents();
+  toast('الاسم اتغير');
+}
+
+function recodeStudent(id) {
+  var s = Store.byId(id);
+  var v = prompt('كود الطالب الجديد (الـQR هيبقى بالكود ده)', s.code);
+  if (!v) return;
+  var code = Store.normCode(v);
+  if (!code) { toast('الكود فاضي'); return; }
+  if (code === s.code) { closeSheet(); return; }
+  var old = s.code;
+  var r = Store.updateStudent(id, { code: code });
+  if (!r.ok) { toast(r.error); return; }
+  var newCode = s.code;
+  closeSheet();
+  renderStudents();
+  toast('الكود اتغير — اطبع كارت جديد من "كروت QR"');
+  Store.Sync.pushStudent({ id: id, code: newCode }).then(function (res) {
+    if (res && res.ok === false) {
+      Store.updateStudent(id, { code: old });
+      Store.Sync.pushStudent({ id: id, code: old });
+      renderStudents();
+      toast('قاعدة البيانات رفضت الكود ده: ' + res.error);
+    }
+  });
 }
 
 /* ---------- reports ---------- */
@@ -344,8 +415,8 @@ function renderReports() {
   var day = repDate;
   var map = Store.dayMap(day);
   var active = Store.activeStudents();
-  var present = active.filter(function (s) { return map[s.code]; });
-  var absent = active.filter(function (s) { return !map[s.code]; });
+  var present = active.filter(function (s) { return map[s.id]; });
+  var absent = active.filter(function (s) { return !map[s.id]; });
   var pct = active.length ? Math.round(present.length * 100 / active.length) : 0;
 
   el('repSummary').innerHTML =
@@ -365,9 +436,9 @@ function renderReports() {
     return;
   }
   list.innerHTML = rows.map(function (s) {
-    var rec = map[s.code];
+    var rec = map[s.id];
     var chip = rec ? '<span class="chip on">' + esc(rec.t || '') + '</span>' : '<span class="chip off">غايب</span>';
-    return '<div class="item" data-code="' + esc(s.code) + '">' +
+    return '<div class="item" data-id="' + esc(s.id) + '">' +
       '<div class="who"><div class="nm">' + esc(s.name) + '</div><div class="cd">' + esc(s.code) + '</div></div>' +
       chip + '</div>';
   }).join('');
@@ -387,30 +458,17 @@ function csvForDay(day) {
   var map = Store.dayMap(day);
   var lines = ['التاريخ,الكود,الاسم,الحالة,الوقت,سجّله'];
   Store.activeStudents().forEach(function (s) {
-    var rec = map[s.code];
+    var rec = map[s.id];
     lines.push([day, s.code, s.name, rec ? 'حاضر' : 'غايب', rec ? (rec.t || '') : '', rec ? (rec.by || '') : ''].join(','));
   });
   return lines.join('\n');
 }
 
-function csvAll() {
-  var lines = ['التاريخ,الكود,الاسم,الوقت,سجّله'];
-  Object.keys(Store.att).sort().forEach(function (d) {
-    Object.keys(Store.att[d]).forEach(function (code) {
-      var rec = Store.att[d][code];
-      var s = Store.findStudent(code);
-      lines.push([d, code, s ? s.name : '', rec.t || '', rec.by || ''].join(','));
-    });
-  });
-  return lines.join('\n');
-}
-
 function cardReport() {
-  var active = Store.activeStudents().slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
+  var active = sortedStudents().filter(function (s) { return s.active !== false; });
   var days = Object.keys(Store.att).sort();
   var body = active.map(function (s) {
-    var n = 0;
-    days.forEach(function (d) { if (Store.att[d][s.code]) n++; });
+    var n = Store.historyFor(s.id).length;
     return '<div class="item"><div class="who"><div class="nm">' + esc(s.name) + '</div><div class="cd">' + esc(s.code) + '</div></div><span class="chip ' + (n ? 'on' : 'off') + '">' + n + ' يوم</span></div>';
   }).join('');
   openSheet('<h3>حضور كل طالب</h3><p class="muted small">عدد الأيام المسجلة: ' + days.length + '</p><div class="list">' + body + '</div>' +
@@ -426,11 +484,9 @@ function renderSettings() {
   var kindSel = el('storeKind');
   if (kindSel) kindSel.value = Store.cfg.kind || 'none';
   var state = el('connState');
-  if (Store.remoteReady()) {
-    state.textContent = 'متوصل — الحضور بيتبعت للشيت وكل الأجهزة بتشوفه.';
-  } else {
-    state.textContent = 'مش متوصل — الحضور بيتسجل على الموبايل ده لوحده.';
-  }
+  state.textContent = Store.remoteReady()
+    ? 'متوصل — الحضور بيتبعت لقاعدة البيانات وكل الأجهزة بتشوفه.'
+    : 'مش متوصل — الحضور بيتسجل على الموبايل ده لوحده.';
   var lc = el('lastSync');
   if (lc) {
     lc.textContent = Store.cfg.lastPull ? ('آخر سحب: ' + new Date(Store.cfg.lastPull).toLocaleString('ar-EG-u-nu-latn')) : 'لسه مسحبش';
@@ -445,7 +501,7 @@ async function saveSheet() {
   else { Store.cfg.url = v; Store.cfg.pass = p; }
   Store.cfg.kind = (kind === 'none' || !v) ? 'none' : kind;
   Store.saveCfg();
-  if (!Store.cfg.kind) { toast('اتحفظ من غير شيت'); renderSettings(); renderBanner(); return; }
+  if (!Store.cfg.kind) { toast('اتحفظ من غير قاعدة بيانات'); renderSettings(); renderBanner(); return; }
   toast('بجرّب الاتصال…');
   var r = await Store.Sync.ping();
   if (r && r.ok) {
@@ -458,6 +514,108 @@ async function saveSheet() {
   renderSettings(); renderBanner(); renderCounter(); renderStudents();
 }
 
+/* ---------- card designer ---------- */
+var tpl = CardTemplate.load();
+
+function renderDesigner() {
+  var editor = el('tplEditor');
+  var state = el('tplState');
+  if (tpl.mode !== 'image' || !tpl.image) {
+    editor.classList.add('hidden');
+    state.textContent = 'التصميم الافتراضي (دهبي وبني). تقدر ترفع تصميم كارت من عندك ويتركب عليه الاسم والـQR.';
+    return;
+  }
+  editor.classList.remove('hidden');
+  state.textContent = 'التصميم بتاعك مستخدم — الاسم والـQR هيتطبعوا عليه.';
+  var stage = el('tplStage');
+  stage.innerHTML = '';
+  var sample = Store.activeStudents()[0] || { name: 'اسم الطالب', code: 'TH-ABC123' };
+  var card = CardTemplate.cardEl(sample, tpl);
+  var cardWpx = tpl.cardW * (96 / 25.4);
+  var stageW = stage.clientWidth || 280;
+  var scale = stageW / cardWpx;
+  var cardHpx = cardWpx * (tpl.aspect || 1.45);
+  stage.style.height = Math.round(cardHpx * scale) + 'px';
+  card.style.position = 'absolute';
+  card.style.left = '0';
+  card.style.top = '0';
+  card.style.transformOrigin = 'top left';
+  card.style.transform = 'scale(' + scale + ')';
+  stage.appendChild(card);
+
+  function mkBox(cls, x, y, wPct, hPct, label) {
+    var d = document.createElement('div');
+    d.className = 'box ' + cls;
+    d.style.left = x + '%';
+    d.style.top = y + '%';
+    d.style.width = wPct + '%';
+    d.style.height = hPct + '%';
+    d.style.transform = 'translate(-50%,-50%)';
+    d.setAttribute('data-label', label);
+    stage.appendChild(d);
+    return d;
+  }
+  var qrPct = tpl.qr.size;
+  mkBox('name', tpl.name.x, tpl.name.y, tpl.name.w || 86, 11, 'name');
+  mkBox('qr', tpl.qr.x, tpl.qr.y, qrPct, qrPct * (cardWpx / cardHpx), 'qr');
+
+  el('tplQrSize').value = tpl.qr.size;
+  el('tplNameSize').value = tpl.name.size;
+  el('tplPerRow').value = String(tpl.perRow || 3);
+
+  // drag
+  var drag = null;
+  stage.onpointerdown = function (e) {
+    var box = e.target.closest ? e.target.closest('.box') : null;
+    if (!box) return;
+    e.preventDefault();
+    drag = box;
+    box.classList.add('act');
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+  };
+  stage.onpointermove = function (e) {
+    if (!drag) return;
+    var r = stage.getBoundingClientRect();
+    var x = Math.max(2, Math.min(98, ((e.clientX - r.left) / r.width) * 100));
+    var y = Math.max(2, Math.min(98, ((e.clientY - r.top) / r.height) * 100));
+    drag.style.left = x + '%';
+    drag.style.top = y + '%';
+    if (drag.getAttribute('data-label') === 'name') { tpl.name.x = x; tpl.name.y = y; }
+    else { tpl.qr.x = x; tpl.qr.y = y; }
+  };
+  stage.onpointerup = function () {
+    if (!drag) return;
+    drag.classList.remove('act');
+    drag = null;
+    CardTemplate.save(tpl);
+    renderDesigner();
+  };
+}
+
+function handleTemplateFile(file) {
+  if (!file) return;
+  var img = new Image();
+  img.onload = function () {
+    var maxSide = 1200;
+    var scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+    var c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale);
+    c.height = Math.round(img.height * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    var isPng = /png/i.test(file.type || '');
+    var url = c.toDataURL(isPng ? 'image/png' : 'image/jpeg', 0.9);
+    if (url.length > 2500000) { toast('الصورة كبيرة — جرّب صورة أصغر'); return; }
+    tpl.mode = 'image';
+    tpl.image = url;
+    tpl.aspect = +(c.height / c.width).toFixed(3);
+    CardTemplate.save(tpl);
+    renderDesigner();
+    toast('التصميم اتحفظ — ظبط مكان الاسم والـQR');
+  };
+  img.onerror = function () { toast('مش قادر أقرا الصورة'); };
+  img.src = URL.createObjectURL(file);
+}
+
 /* ---------- demo ---------- */
 function seedDemo() {
   var names = ['مينا وجدي', 'بيشوي سمير', 'مارينا عاطف', 'كيرلس ماجد', 'مريم نبيل', 'أبانوب رامي', 'فادي ميشيل', 'ساندرا عماد', 'مينا صفوت', 'جورج عادل'];
@@ -468,13 +626,15 @@ function seedDemo() {
 
 /* ---------- init ---------- */
 function init() {
+  CardTemplate.injectCSS(document);
   renderTop();
   renderBanner();
   renderCounter();
   renderStudents();
   renderReports();
   renderSettings();
-  el('appVer').textContent = 'نسخة 1.0 · البيانات محفوظة على الموبايل' + (Store.remoteReady() ? ' + الشيت' : '');
+  renderDesigner();
+  el('appVer').textContent = 'نسخة 2.0 · البيانات محفوظة على الموبايل' + (Store.remoteReady() ? ' + قاعدة البيانات' : '');
 
   $$('.tab').forEach(function (b) {
     b.onclick = function () { go(b.getAttribute('data-go')); };
@@ -488,6 +648,21 @@ function init() {
     var on = !cam.track.__torch;
     cam.track.__torch = on;
     try { cam.track.applyConstraints({ advanced: [{ torch: on }] }); } catch (e) {}
+  };
+
+  el('photoBtn').onclick = function () { el('photoInput').click(); };
+  el('photoInput').onchange = function (e) {
+    var f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    var img = new Image();
+    img.onload = function () {
+      var text = decodeImage(img);
+      if (text) { onScan(text); return; }
+      showResult('bad', 'مفيش QR واضح في الصورة', 'جرّب صورة أقرب وأوضح، أو اكتب الكود تحت.');
+    };
+    img.onerror = function () { showResult('bad', 'مش قادر أقرا الصورة', 'جرّب صورة تانية.'); };
+    img.src = URL.createObjectURL(f);
   };
 
   el('codeBtn').onclick = function () {
@@ -506,7 +681,7 @@ function init() {
     var day = Store.dISO();
     var hits = Store.activeStudents().filter(function (s) { return (s.name || '').toLowerCase().indexOf(q) >= 0 || (s.code || '').toLowerCase().indexOf(q) >= 0; }).slice(0, 8);
     box.innerHTML = hits.length ? hits.map(function (s) {
-      var rec = Store.recOf(day, s.code);
+      var rec = Store.recOf(day, s.id);
       return '<button data-code="' + esc(s.code) + '"><span>' + esc(s.name) + '</span><span class="sub">' +
         (rec ? 'حاضر ' + esc(rec.t) : 'غايب') + '</span></button>';
     }).join('') : '<div class="muted small" style="padding:8px">مفيش نتايج</div>';
@@ -530,10 +705,10 @@ function init() {
   el('saveOneBtn').onclick = function () {
     var name = el('newName').value.trim();
     if (!name) { toast('اكتب الاسم'); return; }
-    var code = Store.normCode(el('newCode').value.trim()) || Store.newCode();
-    if (Store.findStudent(code)) { toast('الكود ده مستخدم'); return; }
-    Store.upsertStudent(code, name, true);
-    Store.Sync.pushStudents([{ code: code, name: name }]);
+    var code = Store.normCode(el('newCode').value.trim());
+    if (code && Store.codeInUse(code)) { toast('الكود ده مستخدم'); return; }
+    var added = Store.addStudents([{ name: name, code: code || '' }]);
+    Store.Sync.pushStudents(added);
     el('newName').value = ''; el('newCode').value = '';
     el('addOneBox').classList.add('hidden');
     renderStudents(); renderCounter();
@@ -560,10 +735,9 @@ function init() {
   el('printBtn').onclick = function () { window.open('print.html', '_blank'); };
 
   el('studentsList').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-act="menu"]');
-    var row = e.target.closest('.item[data-code]');
+    var row = e.target.closest('.item[data-id]');
     if (!row) return;
-    studentMenu(row.getAttribute('data-code'));
+    studentMenu(row.getAttribute('data-id'));
   });
 
   el('repDate').addEventListener('change', function () { repDate = el('repDate').value || Store.dISO(); renderReports(); });
@@ -588,7 +762,7 @@ function init() {
   };
   el('saveSheet').onclick = saveSheet;
   el('pullBtn').onclick = async function () {
-    if (!Store.remoteReady()) { toast('مفيش شيت متوصل'); return; }
+    if (!Store.remoteReady()) { toast('مفيش قاعدة بيانات متوصلة'); return; }
     toast('بسحب…');
     var ok = await Store.Sync.pull();
     toast(ok ? 'تم السحب' : ('فشل: ' + (Store.cfg.lastError || '')));
@@ -605,6 +779,34 @@ function init() {
     renderStudents(); renderCounter(); renderReports(); toast('اتمسح');
   };
 
+  /* card designer controls */
+  el('tplUploadBtn').onclick = function () { el('tplFile').click(); };
+  el('tplFile').onchange = function (e) {
+    var f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    handleTemplateFile(f);
+  };
+  el('tplResetBtn').onclick = function () {
+    if (!confirm('هيرجع التصميم الافتراضي ويتمسح التصميم اللي رفعته من الموبايل ده.')) return;
+    tpl = CardTemplate.reset();
+    renderDesigner();
+    toast('رجع التصميم الافتراضي');
+  };
+  el('tplQrSize').oninput = function () {
+    tpl.qr.size = +this.value;
+    CardTemplate.save(tpl);
+    renderDesigner();
+  };
+  el('tplNameSize').oninput = function () {
+    tpl.name.size = +this.value;
+    CardTemplate.save(tpl);
+    renderDesigner();
+  };
+  el('tplPerRow').onchange = function () {
+    tpl.perRow = +this.value;
+    CardTemplate.save(tpl);
+  };
+
   el('overlay').addEventListener('click', function (e) { if (e.target === el('overlay')) closeSheet(); });
 
   el('syncBtn').onclick = async function () {
@@ -615,20 +817,21 @@ function init() {
       var ok = await Store.Sync.pull();
       toast(ok ? 'متزامن' : ('مش قادر أزامن: ' + (Store.cfg.lastError || 'مفيش نت')));
     } else {
-      toast('مفيش شيت متوصل — الحضور محفوظ على الموبايل');
+      toast('مفيش قاعدة بيانات متوصلة — الحضور محفوظ على الموبايل');
     }
     b.classList.remove('spin');
     renderCounter(); renderStudents(); renderReports(); renderBanner();
   };
 
-  // install prompt
+  // install prompt (Android/Chrome gives us the event; iOS needs the Share menu)
   var deferred = null;
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault(); deferred = e;
   });
   el('installBtn').onclick = async function () {
     if (deferred) { deferred.prompt(); deferred = null; return; }
-    toast('من قايمة المتصفح: "إضافة إلى الشاشة الرئيسية"');
+    var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    toast(ios ? 'من سفاري: زر المشاركة ⤴ ← "إضافة إلى الشاشة الرئيسية"' : 'من قايمة المتصفح: "إضافة إلى الشاشة الرئيسية"');
   };
 
   document.addEventListener('visibilitychange', function () {

@@ -3,85 +3,82 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>كروت QR للطلاب</title>
+<title>كروت QR · مركز القديس البابا اثناسيوس الرسولي</title>
 <style>
-  :root{--green:#0e5c3f;--line:#d8e0dc}
+  :root{--brown:#3a2112;--brown-7:#4d2c17;--gold:#c9a227;--line:#e8ddc9;--cream:#faf6ef}
   *{box-sizing:border-box}
-  body{margin:0;font-family:"Segoe UI","Noto Naskh Arabic",system-ui,sans-serif;background:#eef2f0;color:#12201a}
-  .bar{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:5}
-  .bar h1{font-size:16px;margin:0;flex:1}
-  .bar input{padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;width:180px}
-  .bar button{padding:10px 16px;border-radius:10px;border:1px solid var(--green);background:var(--green);color:#fff;font-weight:700;font-size:15px}
-  .bar .ghost{background:#fff;color:#12201a;border-color:var(--line)}
-  .hint{font-size:13px;color:#6b7c75;padding:8px 16px 0}
-  .sheet{background:#fff;margin:10px auto;padding:8mm;max-width:210mm}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm}
-  .card{border:1px dashed #b9c6c0;border-radius:4mm;padding:3mm;display:flex;flex-direction:column;align-items:center;text-align:center;break-inside:avoid;height:62mm;justify-content:space-between}
-  .card .nm{font-size:11.5pt;font-weight:700;line-height:1.25;margin-top:1mm;max-height:2.6em;overflow:hidden}
-  .card .qr{width:34mm;height:34mm}
-  .card .qr svg,.card .qr img{width:100%;height:100%;display:block}
-  .card .cd{font-family:ui-monospace,monospace;font-size:8.5pt;letter-spacing:.6px;color:#44554e}
-  .card .org{font-size:7.5pt;color:#6b7c75}
-  .empty{padding:40px;text-align:center;color:#6b7c75}
+  body{margin:0;font-family:"Segoe UI","Noto Naskh Arabic","Cairo",system-ui,sans-serif;background:#efe7d8;color:#2a1a10}
+  .bar{position:sticky;top:0;background:var(--brown);color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:5;border-bottom:2px solid var(--gold)}
+  .bar h1{font-size:15px;margin:0;flex:1;font-weight:700}
+  .bar input{padding:9px 12px;border:1px solid #7a5a3a;border-radius:10px;font-size:15px;width:170px;background:#fffdf8;color:#2a1a10}
+  .bar button{padding:10px 16px;border-radius:10px;border:1px solid var(--gold);background:var(--gold);color:#2a1a10;font-weight:700;font-size:15px}
+  .bar .ghost{background:transparent;color:#fff;border-color:#7a5a3a}
+  .hint{font-size:13px;color:#6d5a45;padding:10px 16px 0;text-align:center}
+  .sheet{background:#fff;margin:10px auto;padding:6mm;max-width:210mm;box-shadow:0 2px 10px rgba(42,26,16,.12)}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;justify-items:center}
+  .empty{padding:40px;text-align:center;color:#6d5a45;grid-column:1/-1}
   @media screen and (max-width:700px){
-    .sheet{padding:4mm}
-    .grid{grid-template-columns:repeat(2,1fr);gap:3mm}
-    .card{height:56mm}
-    .card .qr{width:30mm;height:30mm}
-    .bar input{width:120px}
+    .sheet{padding:3mm}
+    .grid{grid-template-columns:repeat(2,1fr);gap:2mm}
+    .bar input{width:110px}
   }
-  @page{size:A4;margin:0}
+  @page{size:A4;margin:6mm}
   @media print{
     body{background:#fff}
     .bar,.hint{display:none}
-    .sheet{margin:0;padding:8mm;box-shadow:none;max-width:none}
-    .card{border-color:#cfd8d3}
+    .sheet{margin:0;padding:0;box-shadow:none;max-width:none}
+    .grid{gap:3mm}
   }
 </style>
 </head>
 <body>
 <div class="bar">
-  <h1>كروت QR للطلاب</h1>
+  <h1>كروت QR · مركز القديس البابا اثناسيوس الرسولي</h1>
   <input id="q" placeholder="فلترة بالاسم">
-  <button id="print" class="ghost">طباعة / PDF</button>
+  <button id="print">طباعة / PDF</button>
   <button id="back" class="ghost">رجوع</button>
 </div>
-<div class="hint">اطبع الورق ده، قص الكروت، ووزّعها على الطلاب. كل كارت فيه كود الطالب اللي بيتسكان.</div>
+<div class="hint">اطبع الورق، قص الكروت، ووزّعها. كل كارت فيه كود الطالب اللي بيتسكان. التصميم بيتظبط من الإعدادات في التطبيق.</div>
 <div class="sheet"><div class="grid" id="grid"></div></div>
 
 <script src="vendor/qrcode.js"></script>
+<script src="template.js"></script>
 <script src="store.js"></script>
 <script>
-var list = [];
-function svgFor(text){
-  try{
-    var qr = qrcode(0, 'M');
-    qr.addData(text);
-    qr.make();
-    return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-  }catch(e){ return ''; }
-}
-function render(){
-  var q = (document.getElementById('q').value||'').trim().toLowerCase();
-  var rows = list.filter(function(s){ return !q || (s.name||'').toLowerCase().indexOf(q)>=0 || (s.code||'').toLowerCase().indexOf(q)>=0; });
-  var grid = document.getElementById('grid');
-  if(!rows.length){
-    grid.innerHTML = '<div class="empty">مفيش طلاب. ضيفهم من التطبيق الأول.</div>';
-    return;
+(function () {
+  CardTemplate.injectCSS(document);
+  var tpl = CardTemplate.load();
+  var list = [];
+
+  function render() {
+    var q = (document.getElementById('q').value || '').trim().toLowerCase();
+    var grid = document.getElementById('grid');
+    grid.style.gridTemplateColumns = 'repeat(' + (tpl.perRow || 3) + ',1fr)';
+    var rows = list.filter(function (s) {
+      return !q || (s.name || '').toLowerCase().indexOf(q) >= 0 || (s.code || '').toLowerCase().indexOf(q) >= 0;
+    });
+    grid.innerHTML = '';
+    if (!rows.length) {
+      grid.innerHTML = '<div class="empty">مفيش طلاب. ضيفهم من التطبيق الأول.</div>';
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    rows.forEach(function (s) { frag.appendChild(CardTemplate.cardEl(s, tpl)); });
+    grid.appendChild(frag);
   }
-  grid.innerHTML = rows.map(function(s){
-    return '<div class="card">' +
-      '<div class="nm">' + (s.name||'').replace(/[<>&]/g,'') + '</div>' +
-      '<div class="qr">' + svgFor(s.code) + '</div>' +
-      '<div class="cd">' + (s.code||'') + '</div>' +
-      '</div>';
-  }).join('');
-}
-document.getElementById('print').onclick = function(){ window.print(); };
-document.getElementById('back').onclick = function(){ location.href = 'index.html'; };
-document.getElementById('q').oninput = render;
-list = Store.activeStudents().sort(function(a,b){ return String(a.name).localeCompare(String(b.name),'ar'); });
-render();
+
+  document.getElementById('print').onclick = function () { window.print(); };
+  document.getElementById('back').onclick = function () { location.href = 'index.html'; };
+  document.getElementById('q').oninput = render;
+
+  list = Store.activeStudents().sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
+  render();
+
+  // pick up a design changed in another tab
+  window.addEventListener('storage', function (e) {
+    if (e.key === CardTemplate.KEY) { tpl = CardTemplate.load(); render(); }
+  });
+})();
 </script>
 </body>
 </html>

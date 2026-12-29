@@ -8,7 +8,11 @@
      1. Local cache (localStorage): always on, works with no network.
      2. Remote adapter (optional): 'apps' = Google Apps Script + Sheet,
         'sb' = Supabase (Postgres REST). Add another by writing an object
-        with the same six methods and registering it in ADAPTERS.
+        with the same methods and registering it in ADAPTERS.
+
+   Identity: every student has a permanent `id` (uuid). The QR `code` is
+   just a label the centre can edit at any time; attendance rows point at
+   the id, so changing a code never moves or loses a student's history.
    ===================================================================== */
 'use strict';
 
@@ -17,14 +21,33 @@ var Store = (function () {
   var TZ = 'Africa/Cairo';
   var K = {
     cfg: 'hudoor.cfg.v1',
-    st: 'hudoor.students.v1',
-    at: 'hudoor.att.v1',
-    q: 'hudoor.queue.v1'
+    st: 'hudoor.students.v2',
+    at: 'hudoor.att.v2',
+    q: 'hudoor.queue.v2',
+    st1: 'hudoor.students.v1',
+    at1: 'hudoor.att.v1',
+    q1: 'hudoor.queue.v1'
   };
   var ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  /* ---------- ids ---------- */
+  function uuid() {
+    try {
+      if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    } catch (e) {}
+    var b = new Uint8Array(16);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(b);
+    else for (var i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    var h = [];
+    for (var j = 0; j < 16; j++) h.push((b[j] + 0x100).toString(16).slice(1));
+    return h.slice(0, 4).join('') + '-' + h.slice(4, 6).join('') + '-' + h.slice(6, 8).join('') +
+      '-' + h.slice(8, 10).join('') + '-' + h.slice(10).join('');
+  }
 
   /* ---------- dates (always the centre's timezone, never the phone's) ---------- */
   function dISO(d) {
@@ -34,12 +57,6 @@ var Store = (function () {
   function hm(d) {
     d = d || new Date();
     return new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
-  }
-  function dayFromStamp(stamp) {
-    if (!stamp) return '';
-    var d = new Date(stamp);
-    if (isNaN(d.getTime())) return String(stamp).slice(0, 10);
-    return dISO(d);
   }
   function hmFromStamp(stamp) {
     var d = new Date(stamp);
@@ -90,9 +107,42 @@ var Store = (function () {
     if (AC.staff && !cfg.staff) cfg.staff = AC.staff;
   } catch (e) {}
 
-  var students = lsGet(K.st, []);   // [{code,name,active}]
-  var att = lsGet(K.at, {});        // {day: {code: {t:'09:12', by:'', pending?:1}}}
-  var queue = lsGet(K.q, []);       // [{day, code, by}]
+  var students = lsGet(K.st, null);   // [{id, code, name, active}]
+  var att = lsGet(K.at, null);        // {day: {studentId: {t, by, pending}}}
+  var queue = lsGet(K.q, null);       // [{day, studentId, code, by}]
+
+  /* ---- migrate a v1 cache (students keyed by code) the first time ---- */
+  function migrateV1() {
+    var oldSt = lsGet(K.st1, []), oldAtt = lsGet(K.at1, {}), oldQ = lsGet(K.q1, []);
+    if (!oldSt.length && !Object.keys(oldAtt).length) return;
+    var byCode = {};
+    students = (oldSt || []).map(function (s) {
+      var row = { id: uuid(), code: normCode(s.code), name: s.name, active: s.active !== false };
+      byCode[row.code] = row.id;
+      return row;
+    });
+    att = {};
+    Object.keys(oldAtt || {}).forEach(function (d) {
+      att[d] = {};
+      Object.keys(oldAtt[d]).forEach(function (code) {
+        var id = byCode[normCode(code)];
+        if (id) att[d][id] = { t: oldAtt[d][code].t, by: oldAtt[d][code].by || '' };
+      });
+    });
+    queue = (oldQ || []).map(function (q) {
+      var id = byCode[normCode(q.code)];
+      return id ? { day: q.day, studentId: id, code: normCode(q.code), by: q.by || '' } : null;
+    }).filter(Boolean);
+    saveStudents(); saveAtt(); saveQueue();
+    try {
+      [K.st1, K.at1, K.q1].forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+  }
+
+  if (!students || !att || !queue) {
+    students = students || []; att = att || {}; queue = queue || [];
+    migrateV1();
+  }
 
   function saveCfg() { lsSet(K.cfg, cfg); }
   function saveStudents() { lsSet(K.st, students); }
@@ -101,45 +151,68 @@ var Store = (function () {
   function saveAll() { saveCfg(); saveStudents(); saveAtt(); saveQueue(); }
 
   /* ---------- students ---------- */
+  function byId(id) {
+    for (var i = 0; i < students.length; i++) if (students[i].id === id) return students[i];
+    return null;
+  }
   function findStudent(code) {
     code = normCode(code);
+    if (!code) return null;
     for (var i = 0; i < students.length; i++) if (students[i].code === code) return students[i];
     return null;
   }
+  function codeInUse(code, exceptId) {
+    code = normCode(code);
+    var s = findStudent(code);
+    return !!s && s.id !== exceptId;
+  }
   function activeStudents() { return students.filter(function (s) { return s.active !== false; }); }
 
-  function upsertStudent(code, name, active) {
-    code = normCode(code) || newCode();
-    var s = findStudent(code);
-    if (s) { s.name = name || s.name; if (active !== undefined) s.active = active; }
-    else students.push({ code: code, name: name || code, active: active === undefined ? true : active });
-    saveStudents();
-    return code;
-  }
-  function removeStudent(code) {
-    var s = findStudent(code);
-    if (!s) return;
-    s.active = false;               // soft: history stays readable
-    saveStudents();
-  }
   function addStudents(list) {      // [{name, code?}]
     var added = [];
     list.forEach(function (it) {
       var name = String(it.name || '').trim();
       if (!name) return;
       var code = normCode(it.code || '') || newCode();
-      while (findStudent(code)) code = newCode();
-      students.push({ code: code, name: name, active: true });
-      added.push({ code: code, name: name });
+      while (codeInUse(code)) code = newCode();
+      var row = { id: uuid(), code: code, name: name, active: true };
+      students.push(row);
+      added.push(row);
     });
     if (added.length) saveStudents();
     return added;
   }
 
+  function updateStudent(id, patch) {
+    var s = byId(id);
+    if (!s) return { ok: false, error: 'الطالب مش موجود' };
+    if (patch.code !== undefined) {
+      var code = normCode(patch.code);
+      if (!code) return { ok: false, error: 'الكود فاضي' };
+      if (codeInUse(code, id)) return { ok: false, error: 'الكود ده مستخدم عند طالب تاني' };
+      s.code = code;
+    }
+    if (patch.name !== undefined) {
+      var nm = String(patch.name).trim();
+      if (!nm) return { ok: false, error: 'الاسم فاضي' };
+      s.name = nm;
+    }
+    if (patch.active !== undefined) s.active = !!patch.active;
+    saveStudents();
+    return { ok: true, student: s };
+  }
+
+  function removeStudent(id) {
+    var s = byId(id);
+    if (!s) return;
+    s.active = false;               // soft: history stays readable
+    saveStudents();
+  }
+
   /* ---------- attendance ---------- */
-  function recOf(day, code) {
+  function recOf(day, studentId) {
     var m = att[day];
-    return m ? m[code] : null;
+    return m ? m[studentId] : null;
   }
   function presentCount(day) {
     var m = att[day] || {}, n = 0;
@@ -148,48 +221,52 @@ var Store = (function () {
   }
   function dayMap(day) { return att[day] || {}; }
 
+  function historyFor(id) {
+    return Object.keys(att).filter(function (d) { return att[d] && att[d][id]; }).sort().reverse();
+  }
+
   function markLocal(rawCode, by) {
     var code = normCode(rawCode);
     var day = dISO();
     var st = findStudent(code);
     if (!st || st.active === false) return { status: 'unknown', code: code };
-    var ex = recOf(day, code);
-    if (ex) return { status: 'duplicate', code: code, name: st.name, at: ex.t };
+    var ex = recOf(day, st.id);
+    if (ex) return { status: 'duplicate', student: st, at: ex.t };
     var t = hm();
     if (!att[day]) att[day] = {};
-    att[day][code] = { t: t, by: by || cfg.staff || '', pending: remoteReady() ? 1 : 0 };
+    att[day][st.id] = { t: t, by: by || cfg.staff || '', pending: remoteReady() ? 1 : 0 };
     saveAtt();
     if (remoteReady()) {
-      queue.push({ day: day, code: code, by: by || cfg.staff || '' });
+      queue.push({ day: day, studentId: st.id, code: st.code, by: by || cfg.staff || '' });
       saveQueue();
       Sync.flush();
     }
-    return { status: 'ok', code: code, name: st.name, at: t };
+    return { status: 'ok', student: st, at: t };
   }
 
-  function unmarkLocal(code, day) {
+  function unmarkLocal(studentId, day) {
     day = day || dISO();
-    code = normCode(code);
-    if (att[day] && att[day][code]) { delete att[day][code]; saveAtt(); }
-    queue = queue.filter(function (q) { return !(q.day === day && q.code === code); });
+    if (att[day] && att[day][studentId]) { delete att[day][studentId]; saveAtt(); }
+    queue = queue.filter(function (q) { return !(q.day === day && q.studentId === studentId); });
     saveQueue();
-    if (remoteReady()) Sync.remove(code, day);
+    if (remoteReady()) Sync.remove(studentId, day);
   }
 
   /* ---------- remote adapters -------------------------------------------
      Contract (all async):
        configured()            -> bool
        ping()                  -> {ok, note}
-       pull(days)              -> {students:[{code,name,active}], attendance:{day:{code:{t,by}}}}
-       mark({code, by})        -> {status:'ok'|'duplicate'|'unknown', day, at, name}
-       addStudents([{code,name}]) -> {added}
-       setStudent({code,name,active}) -> {ok}
-       remove({code, day})     -> {ok}
+       pull(days)              -> {students:[{id,code,name,active}],
+                                   attendance:{day:{studentId:{t,by}}}}
+       mark({studentId, code, by, day}) -> {status, day, at}
+       addStudents([{code,name}]) -> {added:[{id,code,name,active}]}
+       setStudent({id,code,name,active}) -> {ok}
+       remove(studentId, day)  -> {ok}
      ---------------------------------------------------------------------- */
 
   var ADAPTERS = {};
 
-  /* --- Google Apps Script web app + Google Sheet --- */
+  /* --- Google Apps Script web app + Google Sheet (kept as an alternative) --- */
   function jsonp(url, params) {
     return new Promise(function (resolve, reject) {
       var cb = 'hudoorCb' + Math.random().toString(36).slice(2);
@@ -232,10 +309,10 @@ var Store = (function () {
     },
     ping: async function () { return await this.call('ping', {}); },
     pull: async function (days) { return await this.call('bootstrap', { days: days || 90 }); },
-    mark: async function (item) { return await this.call('mark', { code: item.code, by: item.by, day: item.day }); },
+    mark: async function (item) { return await this.call('mark', { id: item.studentId, code: item.code, by: item.by, day: item.day }); },
     addStudents: async function (list) { return await this.call('addStudents', { students: list }); },
     setStudent: async function (s) { return await this.call('setStudent', s); },
-    remove: async function (code, day) { return await this.call('unmark', { code: code, day: day }); }
+    remove: async function (id, day) { return await this.call('unmark', { id: id, day: day }); }
   };
 
   /* --- Supabase (PostgREST) --- */
@@ -257,67 +334,114 @@ var Store = (function () {
       var text = await res.text();
       var data = null;
       try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
-      if (!res.ok) throw new Error((data && (data.message || data.hint)) || ('HTTP ' + res.status));
+      if (!res.ok) {
+        var msg = (data && (data.message || data.hint)) || ('HTTP ' + res.status);
+        var err = new Error(msg);
+        err.status = res.status;
+        err.code = data && data.code;
+        throw err;
+      }
       return data;
     },
     ping: async function () {
-      var rows = await this.rest('students?select=code&limit=1');
+      await this.rest('students?select=id&limit=1');
       return { ok: true, note: 'متصل' };
     },
     pull: async function (days) {
       var cutoff = new Date(Date.now() - (days || 90) * 864e5);
       var from = dISO(cutoff);
-      var st = await this.rest('students?select=code,name,active&order=name.asc');
-      var rows = await this.rest('attendance?select=day,code,at,by_name&day=gte.' + from + '&order=day.desc&limit=20000');
+      var st = await this.rest('students?select=id,code,name,active&order=name.asc');
+      var rows = await this.rest('attendance?select=day,student_id,at,by_name&day=gte.' + from + '&order=day.desc&limit=20000');
       var out = {};
       (rows || []).forEach(function (r) {
         var d = String(r.day).slice(0, 10);
         if (!out[d]) out[d] = {};
-        out[d][r.code] = { t: hmFromStamp(r.at), by: r.by_name || '' };
+        out[d][r.student_id] = { t: hmFromStamp(r.at), by: r.by_name || '' };
       });
       return {
-        students: (st || []).map(function (s) { return { code: s.code, name: s.name, active: s.active !== false }; }),
+        students: (st || []).map(function (s) { return { id: s.id, code: s.code, name: s.name, active: s.active !== false }; }),
         attendance: out
       };
     },
     mark: async function (item) {
       var day = item.day || dISO();
-      var have = await this.rest('attendance?select=day,code,at&day=eq.' + day + '&code=eq.' + encodeURIComponent(item.code));
-      if (have && have.length) {
-        return { status: 'duplicate', day: day, at: hmFromStamp(have[0].at), code: item.code };
-      }
-      await this.rest('attendance', {
+      var res = await this.rest('attendance?on_conflict=day,student_id', {
         method: 'POST',
-        headers: { 'Prefer': 'resolution=ignore-duplicates,return=minimal' },
-        body: { day: day, code: item.code, by_name: item.by || '' }
+        headers: { 'Prefer': 'resolution=ignore-duplicates,return=representation' },
+        body: { day: day, student_id: item.studentId, code: item.code, by_name: item.by || '' }
       });
-      return { status: 'ok', day: day, at: hm(), code: item.code };
+      if (res && res.length) return { status: 'ok', day: day, at: hmFromStamp(res[0].at), code: item.code };
+      // already recorded (this device or another one)
+      var have = await this.rest('attendance?select=at&day=eq.' + day + '&student_id=eq.' + item.studentId);
+      return { status: 'duplicate', day: day, at: have && have.length ? hmFromStamp(have[0].at) : '', code: item.code };
     },
     addStudents: async function (list) {
-      if (!list || !list.length) return { added: 0 };
-      await this.rest('students', {
+      if (!list || !list.length) return { added: [] };
+      var rows = await this.rest('students?on_conflict=code', {
         method: 'POST',
-        headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+        headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
         body: list.map(function (s) { return { code: s.code, name: s.name, active: true }; })
       });
-      return { added: list.length };
+      return { added: (rows || []).map(function (r) { return { id: r.id, code: r.code, name: r.name, active: r.active !== false }; }) };
     },
     setStudent: async function (s) {
-      await this.rest('students?code=eq.' + encodeURIComponent(s.code), {
+      var body = {};
+      if (s.code !== undefined) body.code = s.code;
+      if (s.name !== undefined) body.name = s.name;
+      if (s.active !== undefined) body.active = s.active !== false;
+      await this.rest('students?id=eq.' + s.id, {
         method: 'PATCH',
         headers: { 'Prefer': 'return=minimal' },
-        body: { name: s.name, active: s.active !== false }
+        body: body
       });
       return { ok: true };
     },
-    remove: async function (code, day) {
-      await this.rest('attendance?day=eq.' + day + '&code=eq.' + encodeURIComponent(code), { method: 'DELETE' });
+    remove: async function (studentId, day) {
+      await this.rest('attendance?day=eq.' + day + '&student_id=eq.' + studentId, { method: 'DELETE' });
       return { ok: true };
     }
   };
 
   function adapter() { return ADAPTERS[cfg.kind] && ADAPTERS[cfg.kind].configured() ? ADAPTERS[cfg.kind] : null; }
   function remoteReady() { return !!adapter(); }
+
+  /* ---------- id reconciliation -------------------------------------------
+     A student added while offline gets a local uuid; the database hands out
+     its own when the row lands. Move the local history across so nothing is
+     stranded on the temporary id.
+     ------------------------------------------------------------------------ */
+  function remapId(oldId, newId) {
+    if (!oldId || !newId || oldId === newId) return;
+    Object.keys(att).forEach(function (d) {
+      if (att[d][oldId]) { att[d][newId] = att[d][oldId]; delete att[d][oldId]; }
+    });
+    queue.forEach(function (q) { if (q.studentId === oldId) q.studentId = newId; });
+    var s = byId(oldId);
+    if (s) s.id = newId;
+    saveStudents(); saveAtt(); saveQueue();
+  }
+
+  function applyServerStudents(serverList) {
+    var byCodeMap = {};
+    students.forEach(function (s) { byCodeMap[s.code] = s; });
+    var serverIds = {};
+    serverList.forEach(function (srv) {
+      serverIds[srv.id] = 1;
+      var local = byCodeMap[normCode(srv.code)];
+      if (local) {
+        if (local.id !== srv.id) remapId(local.id, srv.id);
+        local.code = normCode(srv.code);
+        local.name = srv.name;
+        local.active = srv.active !== false;
+      } else {
+        students.push({ id: srv.id, code: normCode(srv.code), name: srv.name, active: srv.active !== false });
+      }
+    });
+    // local-only students (added offline, not pushed yet) are simply kept
+    saveStudents();
+  }
+
+  var serverSeen = {};
 
   /* ---------- sync ---------- */
   var Sync = {
@@ -339,23 +463,18 @@ var Store = (function () {
       try {
         var data = await a.pull(90);
         if (Array.isArray(data.students)) {
-          // keep local-only students that the server has not got yet
-          var serverCodes = {};
-          data.students.forEach(function (s) { serverCodes[s.code] = 1; });
-          var localOnly = students.filter(function (s) { return !serverCodes[s.code]; });
-          students = data.students.map(function (s) {
-            return { code: normCode(s.code), name: s.name, active: s.active !== false };
-          }).concat(localOnly);
-          saveStudents();
+          serverSeen = {};
+          data.students.forEach(function (s) { serverSeen[s.id] = 1; });
+          applyServerStudents(data.students);
         }
         if (data.attendance) {
           Object.keys(data.attendance).forEach(function (d) {
             if (!att[d]) att[d] = {};
             var map = data.attendance[d];
-            Object.keys(map).forEach(function (code) {
-              var local = att[d][code];
+            Object.keys(map).forEach(function (id) {
+              var local = att[d][id];
               if (local && local.pending) return;   // local scan still waiting to be sent
-              att[d][code] = { t: map[code].t, by: map[code].by || '' };
+              att[d][id] = { t: map[id].t, by: map[id].by || '' };
             });
           });
           saveAtt();
@@ -384,10 +503,14 @@ var Store = (function () {
           catch (e) { cfg.lastError = e.message || String(e); saveCfg(); break; }
           var day = r.day || item.day || dISO();
           if (!att[day]) att[day] = {};
-          var rec = att[day][item.code] || { t: r.at || item.t || hm(), by: item.by || '' };
-          if (r.at) rec.t = r.at;
-          delete rec.pending;
-          att[day][item.code] = rec;
+          if (r.status === 'duplicate') {
+            att[day][item.studentId] = { t: r.at || hm(), by: item.by || '' };
+          } else {
+            var rec = att[day][item.studentId] || { t: r.at || item.t || hm(), by: item.by || '' };
+            if (r.at) rec.t = r.at;
+            delete rec.pending;
+            att[day][item.studentId] = rec;
+          }
           saveAtt();
           queue.shift();
           saveQueue();
@@ -400,33 +523,59 @@ var Store = (function () {
 
     async pushStudents(list) {
       var a = adapter();
-      if (!a || !list || !list.length) return { added: 0 };
-      try { return await a.addStudents(list); }
-      catch (e) { cfg.lastError = e.message || String(e); saveCfg(); return { added: 0 }; }
+      if (!a || !list || !list.length) return { added: [] };
+      try {
+        var res = await a.addStudents(list.map(function (s) { return { code: s.code, name: s.name }; }));
+        var rows = (res && res.added) || [];
+        rows.forEach(function (row) {
+          var local = null;
+          students.forEach(function (s) { if (s.code === row.code && s.id !== row.id) local = local || s; });
+          if (local) {
+            // the database already had this code: adopt its id and drop our copy
+            remapId(local.id, row.id);
+            var dup = byId(row.id);
+            if (dup) { dup.name = row.name; dup.active = row.active !== false; }
+          }
+        });
+        serverSeen = serverSeen || {};
+        rows.forEach(function (row) { serverSeen[row.id] = 1; });
+        saveStudents();
+        return res;
+      } catch (e) {
+        cfg.lastError = e.message || String(e);
+        saveCfg();
+        return { added: [], error: cfg.lastError };
+      }
     },
 
     async pushStudent(s) {
       var a = adapter();
-      if (!a) return;
-      try { await a.setStudent(s); }
-      catch (e) { cfg.lastError = e.message || String(e); saveCfg(); }
+      if (!a) return { ok: true };
+      try { return await a.setStudent(s); }
+      catch (e) {
+        cfg.lastError = e.message || String(e);
+        saveCfg();
+        return { ok: false, error: cfg.lastError };
+      }
     },
 
-    async remove(code, day) {
+    async remove(studentId, day) {
       var a = adapter();
       if (!a) return;
-      try { await a.remove(code, day); }
+      try { await a.remove(studentId, day); }
       catch (e) { cfg.lastError = e.message || String(e); saveCfg(); }
     }
   };
 
   /* ---------- backup ---------- */
   function exportAll() {
-    return { app: 'hudoor', v: 1, exportedAt: new Date().toISOString(), cfg: { staff: cfg.staff }, students: students, attendance: att };
+    return { app: 'hudoor', v: 2, exportedAt: new Date().toISOString(), cfg: { staff: cfg.staff }, students: students, attendance: att };
   }
   function importAll(obj) {
     if (!obj || !obj.students) throw new Error('ملف غير صالح');
-    students = obj.students.map(function (s) { return { code: normCode(s.code), name: s.name, active: s.active !== false }; });
+    students = obj.students.map(function (s) {
+      return { id: s.id || uuid(), code: normCode(s.code), name: s.name, active: s.active !== false };
+    });
     att = obj.attendance || {};
     saveStudents(); saveAtt();
   }
@@ -441,11 +590,12 @@ var Store = (function () {
     get att() { return att; },
     get queue() { return queue; },
     saveCfg: saveCfg, saveAll: saveAll,
-    dISO: dISO, hm: hm, dayFromStamp: dayFromStamp, hmFromStamp: hmFromStamp,
-    newCode: newCode, normCode: normCode,
-    findStudent: findStudent, activeStudents: activeStudents,
-    upsertStudent: upsertStudent, removeStudent: removeStudent, addStudents: addStudents,
-    recOf: recOf, presentCount: presentCount, dayMap: dayMap,
+    dISO: dISO, hm: hm, hmFromStamp: hmFromStamp,
+    newCode: newCode, normCode: normCode, uuid: uuid,
+    byId: byId, findStudent: findStudent, codeInUse: codeInUse,
+    activeStudents: activeStudents, addStudents: addStudents,
+    updateStudent: updateStudent, removeStudent: removeStudent,
+    recOf: recOf, presentCount: presentCount, dayMap: dayMap, historyFor: historyFor,
     markLocal: markLocal, unmarkLocal: unmarkLocal,
     remoteReady: remoteReady,
     exportAll: exportAll, importAll: importAll, wipe: wipe,

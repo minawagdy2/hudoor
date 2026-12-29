@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>حضور المركز</title>
-<meta name="theme-color" content="#0e5c3f">
-<meta name="description" content="تسجيل حضور الطلاب بالباركود">
+<title>حضور · مركز القديس البابا اثناسيوس الرسولي</title>
+<meta name="theme-color" content="#3a2112">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="حضور المركز">
+<meta name="description" content="تسجيل حضور طلاب مركز القديس البابا اثناسيوس الرسولي للتعليم المسيحي بالباركود">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -16,8 +19,10 @@
 <div id="banner" class="banner hidden"></div>
 
 <header class="top">
+  <img class="logo" src="assets/logo-256.png" alt="">
   <div class="titles">
-    <div class="t">حضور المركز</div>
+    <div class="t">مركز القديس البابا اثناسيوس الرسولي</div>
+    <div class="s">للتعليم المسيحي · حضور الطلاب</div>
     <div class="d" id="todayLabel">—</div>
   </div>
   <button id="syncBtn" class="iconbtn" title="مزامنة" aria-label="مزامنة">⟳</button>
@@ -28,14 +33,19 @@
   <!-- ============ سكان ============ -->
   <section class="screen active" id="s-scan">
     <div class="scanner" id="scanner">
-      <video id="video" playsinline muted autoplay></video>
+      <video id="video" playsinline muted autoplay webkit-playsinline></video>
       <div class="frame"><span></span><span></span><span></span><span></span></div>
       <div class="camhint" id="camHint">وجّه الكاميرا على كود الطالب</div>
     </div>
 
     <div class="scanbar">
-      <button id="camBtn" class="btn primary wide">افتح الكاميرا</button>
+      <button id="camBtn" class="btn primary wide big">افتح الكاميرا</button>
       <button id="torchBtn" class="btn ghost hidden" title="الفلاش">💡</button>
+    </div>
+
+    <div class="scanbar" style="margin-top:0">
+      <button id="photoBtn" class="btn ghost wide">سكان من صورة</button>
+      <input id="photoInput" type="file" accept="image/*" class="hidden">
     </div>
 
     <div id="result" class="result hidden"></div>
@@ -45,7 +55,7 @@
     <div class="card manual">
       <div class="row">
         <input id="codeInput" placeholder="اكتب كود الطالب" autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button id="codeBtn" class="btn">تسجيل</button>
+        <button id="codeBtn" class="btn gold">تسجيل</button>
       </div>
       <div class="row">
         <input id="nameSearch" placeholder="أو دوّر باسم الطالب" autocomplete="off">
@@ -63,7 +73,7 @@
       <div class="row">
         <button id="addOneBtn" class="btn">+ طالب جديد</button>
         <button id="addManyBtn" class="btn ghost">+ دفعة أسماء</button>
-        <button id="printBtn" class="btn ghost">كروت QR</button>
+        <button id="printBtn" class="btn gold">كروت QR</button>
       </div>
     </div>
 
@@ -71,7 +81,7 @@
       <label>اسم الطالب</label>
       <input id="newName" placeholder="الاسم ثلاثي" autocomplete="off">
       <label>الكود (اتركه فاضي ونجيبه لوحده)</label>
-      <input id="newCode" placeholder="TH-XXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <input id="newCode" placeholder="TH-XXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr">
       <div class="row">
         <button id="saveOneBtn" class="btn primary">حفظ</button>
         <button id="cancelOneBtn" class="btn ghost">إلغاء</button>
@@ -115,10 +125,35 @@
   <!-- ============ الإعدادات ============ -->
   <section class="screen" id="s-settings">
     <div class="card">
-      <label>اسم اللي بيسجّل (يظهر في الشيت)</label>
+      <label>اسم اللي بيسجّل (يظهر في السجل)</label>
       <input id="staffName" placeholder="مثال: مينا" autocomplete="off">
       <div class="row">
         <button id="saveStaff" class="btn">حفظ</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="cardtitle">تصميم كارت الطالب</div>
+      <p class="muted small" id="tplState">التصميم الافتراضي (دهبي وبني).</p>
+      <div class="row">
+        <button id="tplUploadBtn" class="btn">ارفع تصميم كارت</button>
+        <input id="tplFile" type="file" accept="image/*" class="hidden">
+      </div>
+      <div id="tplEditor" class="hidden">
+        <div class="tpl-stage" id="tplStage"></div>
+        <p class="muted small">اسحب المربع الأخضر على مكان الاسم، والمربع الدهبي على مكان الـQR.</p>
+        <label>حجم الـQR</label>
+        <input id="tplQrSize" type="range" min="25" max="80" step="1">
+        <label>حجم الاسم</label>
+        <input id="tplNameSize" type="range" min="3" max="12" step="0.2">
+        <label>عدد الكروت في الصف</label>
+        <select id="tplPerRow">
+          <option value="2">٢</option>
+          <option value="3">٣</option>
+        </select>
+      </div>
+      <div class="row">
+        <button id="tplResetBtn" class="btn ghost">رجّع التصميم الافتراضي</button>
       </div>
     </div>
 
@@ -168,10 +203,12 @@
 
 <div id="overlay" class="overlay hidden"><div class="sheet" id="overlayBody"></div></div>
 <div id="toast" class="toast hidden"></div>
+<canvas id="canvas" class="hidden"></canvas>
 
 <script src="config.js"></script>
 <script src="vendor/jsQR.js"></script>
 <script src="vendor/qrcode.js"></script>
+<script src="template.js"></script>
 <script src="store.js"></script>
 <script src="app.js"></script>
 </body>

@@ -1,9 +1,10 @@
-const CACHE = 'hudoor-v6';
+const CACHE = 'hudoor-v8';
 const ASSETS = [
-  './', './index.html', './app.css', './app.js',
+  './', './index.html', './app.css', './app.js', './template.js',
   './vendor/jsQR.js', './vendor/qrcode.js',
   './manifest.webmanifest', './print.html', './setup.html',
-  './icon-192.png', './icon-512.png', './icon-maskable-512.png'
+  './icon-192.png', './icon-512.png', './icon-maskable-512.png',
+  './assets/logo-256.png', './assets/logo-512.png', './assets/card-bg.png'
 ];
 
 self.addEventListener('install', e => {
@@ -22,7 +23,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   let url;
   try { url = new URL(req.url); } catch (err) { return; }
-  if (url.origin !== location.origin) return; // the sheet API is never cached
+  if (url.origin !== location.origin) return; // the database API is never cached
   e.respondWith(
     caches.match(req).then(hit => {
       if (hit) return hit;
