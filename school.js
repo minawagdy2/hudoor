@@ -115,7 +115,7 @@ var School = (function () {
       if (!settings) return null;
       var max = Number(settings.max_score) || 100;
       var comps = Array.isArray(settings.components) ? settings.components : DEFAULT_COMPONENTS;
-      var sum = 0, used = 0;
+      var sum = 0, used = 0, entered = 0;
       comps.forEach(function (c) {
         var v = scores[c.key];
         if (v === undefined || v === null || v === '') return;
@@ -124,11 +124,14 @@ var School = (function () {
         if (!cmax) return;
         sum += (Number(v) / cmax) * (w / 100) * max;
         used += w;
+        entered++;
       });
       var attW = Number(settings.attendance_weight) || 0;
       if (attW > 0 && attPct !== null && attPct !== undefined) {
         sum += (Number(attPct) / 100) * (attW / 100) * max;
       }
+      // nothing entered at all: show nothing rather than a misleading zero
+      if (!entered && !(attW > 0 && attPct !== null && attPct !== undefined)) return null;
       return { total: Math.round(sum * 10) / 10, max: max };
     }
   };
