@@ -618,3 +618,8 @@ input,textarea,select,.result{background-color:#fff}
   .btnrow > .btn{font-size:13px;padding:0 6px}
   .subj .row > .btn{font-size:12.5px;padding:0 6px}
 }
+
+/* the reports date field kept its intrinsic width and clipped the year on a
+   320px phone; let it shrink with the row instead */
+#repDate{flex:1 1 0;min-width:0}
+@media (max-width:359px){#repDate{font-size:14px;padding-left:6px;padding-right:6px}}
