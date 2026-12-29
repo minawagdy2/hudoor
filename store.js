@@ -300,6 +300,50 @@ var Store = (function () {
   }
   // only students who are still on the roster count: a leftover row for a
   // student the server no longer has must never inflate the number on screen
+  /* ---------- ordering ----------
+     Arabic sorts by what a reader expects, not by code point: أ إ آ ا sit
+     together, ة and ه, ى and ي. Numbers sort as numbers, so 2 comes before 10.
+     The same comparator drives the list, the reports and the printed cards. */
+  var SORT_KEY = 'hudoor.sort.v1';
+  var arColl = null;
+  function collator() {
+    if (!arColl) {
+      try { arColl = new Intl.Collator('ar-EG', { sensitivity: 'base', numeric: true }); }
+      catch (e) { arColl = null; }
+    }
+    return arColl;
+  }
+  function sortMode() {
+    try { return localStorage.getItem(SORT_KEY) || 'name'; } catch (e) { return 'name'; }
+  }
+  function setSortMode(m) {
+    try { localStorage.setItem(SORT_KEY, m === 'number' ? 'number' : 'name'); } catch (e) {}
+  }
+  function cmpName(a, b) {
+    var c = collator();
+    if (c) return c.compare(String(a.name || ''), String(b.name || ''));
+    return String(a.name || '').localeCompare(String(b.name || ''), 'ar');
+  }
+  function codeNum(v) {
+    var digits = String(v == null ? '' : v).replace(/[^0-9]/g, '');
+    if (!digits) return null;
+    var n = parseInt(digits, 10);
+    return isNaN(n) ? null : n;
+  }
+  function compareStudents(a, b) {
+    if (sortMode() === 'number') {
+      var na = codeNum(a.code), nb = codeNum(b.code);
+      if (na !== null && nb !== null) return na === nb ? cmpName(a, b) : na - nb;
+      if (na !== null) return -1;
+      if (nb !== null) return 1;
+      var c = collator();
+      var r = c ? c.compare(String(a.code || ''), String(b.code || '')) : String(a.code || '').localeCompare(String(b.code || ''));
+      return r || cmpName(a, b);
+    }
+    return cmpName(a, b);
+  }
+  function sortStudents(list) { return (list || []).slice().sort(compareStudents); }
+
   function presentCount(day) {
     var m = att[day] || {}, n = 0;
     for (var k in m) if (m.hasOwnProperty(k) && byId(k)) n++;
@@ -898,6 +942,7 @@ var Store = (function () {
     updateStudent: updateStudent, removeStudent: removeStudent,
     recOf: recOf, presentCount: presentCount, dayMap: dayMap, historyFor: historyFor,
     markLocal: markLocal, unmarkLocal: unmarkLocal,
+    sortMode: sortMode, setSortMode: setSortMode, sortStudents: sortStudents, compareStudents: compareStudents,
     queueOldestTs: function () {
       var t = 0;
       queue.forEach(function (q) { if (q.ts && (!t || q.ts < t)) t = q.ts; });

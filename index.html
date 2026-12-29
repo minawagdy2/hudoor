@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=41">
+<link rel="stylesheet" href="app.css?v=42">
 </head>
 <body>
 
@@ -81,6 +81,17 @@
     <div class="card">
       <div class="row">
         <input id="stSearch" placeholder="بحث بالاسم أو الكود" autocomplete="off">
+      </div>
+      <div class="row">
+        <select id="stSort" aria-label="الترتيب">
+          <option value="name">الترتيب: بالاسم (أ-ي)</option>
+          <option value="number">الترتيب: بالرقم</option>
+        </select>
+        <select id="stFilter" aria-label="الفلتر">
+          <option value="all">كل الطلاب</option>
+          <option value="present">الحاضرين النهاردة</option>
+          <option value="absent">الغايبين النهاردة</option>
+        </select>
       </div>
       <div class="row">
         <button id="addOneBtn" class="btn">+ طالب جديد</button>
@@ -293,13 +304,13 @@
 <div id="toast" class="toast hidden"></div>
 <canvas id="canvas" class="hidden"></canvas>
 
-<script src="config.js?v=41"></script>
-<script src="vendor/jsQR.js?v=41"></script>
-<script src="vendor/qrcode.js?v=41"></script>
-<script src="template.js?v=41"></script>
-<script src="store.js?v=41"></script>
-<script src="app.js?v=41"></script>
-<script src="school.js?v=41"></script>
-<script src="schoolui.js?v=41"></script>
+<script src="config.js?v=42"></script>
+<script src="vendor/jsQR.js?v=42"></script>
+<script src="vendor/qrcode.js?v=42"></script>
+<script src="template.js?v=42"></script>
+<script src="store.js?v=42"></script>
+<script src="app.js?v=42"></script>
+<script src="school.js?v=42"></script>
+<script src="schoolui.js?v=42"></script>
 </body>
 </html>

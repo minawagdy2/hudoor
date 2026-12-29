@@ -354,10 +354,9 @@ function handleCode(raw, fromCamera) {
 
 /* ---------- students screen ---------- */
 var stQuery = '';
+var stFilter = 'all';
 function sortedStudents() {
-  return Store.students.slice().sort(function (a, b) {
-    return String(a.name).localeCompare(String(b.name), 'ar');
-  });
+  return Store.sortStudents(Store.students);
 }
 function renderStudents() {
   var list = el('studentsList');
@@ -365,8 +364,15 @@ function renderStudents() {
   var q = stQuery.trim().toLowerCase();
   var all = sortedStudents();
   var shown = all.filter(function (s) {
-    if (!q) return s.active !== false;
-    return (s.name || '').toLowerCase().indexOf(q) >= 0 || (s.code || '').toLowerCase().indexOf(q) >= 0;
+    if (q) {
+      var hit = (s.name || '').toLowerCase().indexOf(q) >= 0 || (s.code || '').toLowerCase().indexOf(q) >= 0;
+      if (!hit) return false;
+    } else if (s.active === false) {
+      return false;
+    }
+    if (stFilter === 'present') return !!Store.recOf(day, s.id);
+    if (stFilter === 'absent') return !Store.recOf(day, s.id) && s.active !== false;
+    return true;
   });
   var act = Store.activeStudents().length;
   el('stCount').textContent = act + ' طالب';
@@ -1000,6 +1006,17 @@ async function init() {
   });
 
   el('stSearch').addEventListener('input', function () { stQuery = el('stSearch').value; renderStudents(); });
+
+  // order and filter are his choice and stay put while he works
+  var sortSel = el('stSort'), filterSel = el('stFilter');
+  if (sortSel) {
+    sortSel.value = Store.sortMode();
+    sortSel.onchange = function () { Store.setSortMode(sortSel.value); renderStudents(); };
+  }
+  if (filterSel) {
+    filterSel.value = stFilter;
+    filterSel.onchange = function () { stFilter = filterSel.value; renderStudents(); };
+  }
 
   el('addOneBtn').onclick = function () {
     el('addOneBox').classList.toggle('hidden');

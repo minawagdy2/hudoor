@@ -224,7 +224,7 @@ var SchoolUI = (function () {
 
     var comps = Array.isArray(state.settings.components) ? state.settings.components : [];
     var students = Store.activeStudents().slice().sort(function (a, b) {
-      return String(a.name).localeCompare(String(b.name), 'ar');
+      return Store.compareStudents(a, b);
     });
     state.students = students;
 
@@ -678,7 +678,7 @@ var SchoolUI = (function () {
       el('finalTerm').value = term;
       var subs = School.subjects;
       var students = Store.activeStudents().slice().sort(function (a, b) {
-        return String(a.name).localeCompare(String(b.name), 'ar');
+        return Store.compareStudents(a, b);
       });
       var settingsBySubject = {}, gradesBySubject = {};
       for (var i = 0; i < subs.length; i++) {
