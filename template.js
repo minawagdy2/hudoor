@@ -134,7 +134,7 @@ var CardTemplate = (function () {
 
   // the QR prints in the card's deep brown, not black: #4d2c17 on white
   // keeps a ~12:1 contrast ratio, well past what a phone camera needs.
-  var QR_COLOR = '#4d2c17';
+  var QR_COLOR = '#6b4226';
 
   function qrSVG(text) {
     try {
