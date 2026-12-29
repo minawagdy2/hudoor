@@ -695,28 +695,42 @@ var SchoolUI = (function () {
       }
       var att = {};
       try { att = await School.attendanceMap('2000-01-01', '2100-01-01'); } catch (e) { att = {}; }
+      // how many days the school actually recorded anything, for the attendance score
+      var allDays = {};
+      Object.keys(att).forEach(function (sid) { Object.keys(att[sid] || {}).forEach(function (d) { allDays[d] = 1; }); });
+      var totalDays = Object.keys(allDays).length;
+      var sumMax = 0;
+      active.forEach(function (sid) { sumMax += Number(settingsBySubject[sid].max_score) || 0; });
+
       var head = '<tr><th class="stname">الطالب</th>' + active.map(function (sid) {
         var s = subs.filter(function (x) { return x.id === sid; })[0];
         return '<th>' + esc(s ? s.name : '') + '<div class="thsub">من ' + esc(settingsBySubject[sid].max_score) + '</div></th>';
-      }).join('') + '<th>المجموع<div class="thsub">٪</div></th></tr>';
+      }).join('') + '<th>الحضور<div class="thsub">من 100</div></th>' +
+      '<th>المجموع<div class="thsub">من ' + (sumMax + 100) + '</div></th></tr>';
 
       var body = students.map(function (st) {
-        var pctSum = 0, n = 0, cells = '';
+        var sum = 0, any = false, cells = '';
         active.forEach(function (sid) {
           var rows = gradesBySubject[sid] || [];
           var sc = {};
           rows.forEach(function (r) { if (r.student_id === st.id) sc[r.component] = r.score; });
           var t = School.total(settingsBySubject[sid], sc, null);
           cells += '<td>' + (t && t.total !== null ? t.total : '—') + '</td>';
-          if (t && t.max) { pctSum += (t.total / t.max) * 100; n++; }
+          if (t && t.total !== null) { sum += Number(t.total) || 0; any = true; }
         });
-        var avg = n ? Math.round((pctSum / n) * 10) / 10 : null;
+        // attendance sits on its own, out of 100, and is added to the subjects at the end
+        var presentDays = Object.keys((att[st.id] || {})).length;
+        var attPts = totalDays ? Math.round((presentDays / totalDays) * 1000) / 10 : 0;
+        var grand = any ? Math.round((sum + attPts) * 10) / 10 : null;
         return '<tr><td class="stname"><div class="nm">' + esc(st.name) + '</div><div class="muted small">' + esc(st.code) + '</div></td>' +
-          cells + '<td class="gtotal">' + (avg === null ? '—' : avg + '٪') + '</td></tr>';
+          cells +
+          '<td>' + (totalDays ? attPts + '<div class="muted small">' + presentDays + '/' + totalDays + '</div>' : '—') + '</td>' +
+          '<td class="gtotal">' + (grand === null ? '—' : grand) + '</td></tr>';
       }).join('');
 
       box.innerHTML = '<div class="gtablewrap"><table class="gtable"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
-        '<p class="muted small">المجموع في آخر عمود نسبة من إجمالي كل مادة في الترم. درجات الحضور بتتحسب جوه المادة اللي وزنها للحضور أكبر من صفر.</p>';
+        '<p class="muted small">المجموع = درجات المواد + الحضور. الحضور في عمود لوحده من 100، وبيتحسب على نسبة أيام الحضور من أيام المركز (' +
+        (totalDays ? totalDays + ' يوم مسجل' : 'مفيش أيام مسجلة') + ')، وبيتضاف على مجموع المواد في الآخر.</p>';
     } catch (e) {
       box.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>';
     }

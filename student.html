@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>نتيجتي · برنامج إدارة مركز البابا اثناسيوس</title>
+<meta name="theme-color" content="#3a2112">
+<meta name="apple-mobile-web-app-title" content="نتيجتي">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --brown-900:#2a1a10;--brown-800:#3a2112;--brown-700:#4d2c17;--brown-600:#6b4226;
+    --gold-700:#8a6a1c;--gold-600:#a8842a;--gold-500:#c9a227;--gold-300:#e3c96b;
+    --cream:#faf6ef;--card:rgba(255,253,249,.90);--ink:#2a1a10;--muted:#7d6a58;--line:#e8ddc9;
+    --s2:8px;--s3:12px;--s4:16px;--s5:22px;--r:16px;--r-lg:20px;
+    --ease:cubic-bezier(.22,.61,.36,1);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Segoe UI","Noto Naskh Arabic","Cairo",system-ui,sans-serif;
+    color:var(--ink);font-size:16px;line-height:1.5;
+    background-color:var(--cream);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%23c9a227' stroke-width='1' opacity='.17'%3E%3Cpath d='M44 27v34M27 44h34'/%3E%3Ccircle cx='44' cy='44' r='4.5'/%3E%3Cpath d='M44 13l3.5 4.5L44 22l-3.5-4.5zM44 66l3.5 4.5L44 75l-3.5-4.5zM13 44l4.5-3.5L22 44l-4.5 3.5zM66 44l4.5-3.5L75 44l-4.5 3.5z'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:88px 88px;
+    min-height:100vh;
+  }
+  .top{
+    display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;
+    background:linear-gradient(165deg,#5c3418,#3a2112 45%,#251710);
+    color:#fff;border-bottom:2px solid var(--gold-500);border-radius:0 0 20px 20px;
+    box-shadow:0 10px 26px rgba(42,26,16,.32);position:relative;overflow:hidden;
+  }
+  .top::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 88% -20%,rgba(255,226,150,.26),transparent 62%)}
+  .top > *{position:relative;z-index:1}
+  .top img{width:42px;height:42px;border-radius:50%;background:#fff;padding:1px;box-shadow:0 0 0 2px var(--gold-500),0 0 16px rgba(201,162,39,.5)}
+  .top .t{font-weight:700;font-size:14px;line-height:1.35}
+  .top .s{font-size:11px;color:var(--gold-300)}
+  main{padding:14px 12px 28px;max-width:640px;margin:0 auto}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:12px 0;box-shadow:0 4px 16px rgba(42,26,16,.08);backdrop-filter:none}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);
+    background:#fff;color:var(--ink);font:inherit;font-weight:600;width:100%;cursor:pointer;
+    transition:transform 120ms var(--ease),box-shadow 160ms var(--ease);
+  }
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:linear-gradient(160deg,#6b4226,#3a2112);border-color:var(--brown-800);color:#fff;box-shadow:0 8px 22px rgba(42,26,16,.3),0 0 0 1px rgba(201,162,39,.24)}
+  .btn.gold{background:linear-gradient(160deg,#e0bd4e,var(--gold-600));border-color:var(--gold-600);color:#2a1a10;font-weight:700;box-shadow:0 6px 18px rgba(201,162,39,.4)}
+  .btn.ghost{background:#f6efe3;border-color:#e6d9c2}
+  input{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;background:#fff;font:inherit;text-align:center}
+  .hint{color:var(--muted);font-size:13px;text-align:center;margin:10px 0 0}
+  #camWrap{position:relative;background:#0a0a0a;border-radius:18px;overflow:hidden;aspect-ratio:3/4;max-height:52vh;display:none;margin-top:12px;box-shadow:inset 0 0 0 2px rgba(201,162,39,.55),0 14px 34px rgba(42,26,16,.3)}
+  #camWrap.on{display:block}
+  #video{width:100%;height:100%;object-fit:cover;display:block}
+  .frame{position:absolute;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);width:62%;height:auto;aspect-ratio:1/1;border-radius:18px;box-shadow:0 0 0 100vmax rgba(0,0,0,.55),0 0 26px rgba(227,201,107,.3)}
+  .frame span{position:absolute;width:32px;height:32px;border:4px solid var(--gold-300);border-radius:10px;filter:drop-shadow(0 0 8px rgba(227,201,107,.85))}
+  .frame span:nth-child(1){top:-4px;right:-4px;border-left:0;border-bottom:0}
+  .frame span:nth-child(2){top:-4px;left:-4px;border-right:0;border-bottom:0}
+  .frame span:nth-child(3){bottom:-4px;right:-4px;border-left:0;border-top:0}
+  .frame span:nth-child(4){bottom:-4px;left:-4px;border-right:0;border-top:0}
+
+  /* ---- the result sheet ---- */
+  #sheet{display:none}
+  #sheet.on{display:block;animation:up 260ms var(--ease) both}
+  @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .who{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:2px solid rgba(201,162,39,.35);padding-bottom:12px;margin-bottom:12px}
+  .who .nm{font-size:20px;font-weight:700;color:var(--brown-800)}
+  .who .cd{font-size:12px;color:var(--muted)}
+  .who .logo{width:54px;height:54px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px var(--gold-500)}
+  table{width:100%;border-collapse:collapse;margin:6px 0}
+  th,td{padding:10px 6px;border-bottom:1px solid #f0e6d2;font-size:14px;text-align:center}
+  th{background:#fdf6e6;color:#6d4d00;font-size:12.5px}
+  th:first-child,td:first-child{text-align:right}
+  .tot{font-weight:700;color:var(--brown-700)}
+  .grand{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:14px;border-radius:14px;background:linear-gradient(160deg,#fff8e6,#f7edd7);border:1px solid rgba(201,162,39,.4)}
+  .grand .lab{font-size:14px;color:var(--brown-700);font-weight:600}
+  .grand .val{font-size:26px;font-weight:800;color:var(--brown-800)}
+  .att{display:flex;justify-content:space-between;margin-top:10px;font-size:14px;color:var(--brown-700)}
+  .muted{color:var(--muted)}
+  .small{font-size:12.5px}
+  .err{color:#a0271b;font-weight:600;text-align:center;margin-top:10px;min-height:20px}
+  .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:18px;line-height:1.7}
+
+  /* ---- print: one clean sheet ---- */
+  @page{size:A4;margin:14mm}
+  @media print{
+    body{background:#fff}
+    .top,.noprint{display:none !important}
+    main{padding:0;max-width:none}
+    .card{border:0;box-shadow:none;background:#fff;margin:0;padding:0}
+    .printhead{display:flex !important;align-items:center;gap:12px;border-bottom:2px solid #c9a227;padding-bottom:10px;margin-bottom:16px}
+    .printhead img{width:64px;height:64px;border-radius:50%}
+    .printhead .n{font-weight:700;font-size:16px}
+    .printhead .d{font-size:12px;color:#6d5a45}
+    th{background:#fdf6e6 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .grand{background:#fdf6e6 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .sign{margin-top:36px;display:flex;justify-content:space-between;font-size:13px;color:#4d2c17}
+  }
+  .printhead{display:none}
+  .sign{display:none}
+  @media print{ .sign{display:flex} }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <img src="assets/logo-256.png" alt="">
+  <div>
+    <div class="t">نتيجتي · برنامج إدارة مركز البابا اثناسيوس</div>
+    <div class="s">مركز القديس البابا اثناسيوس الرسولي · للتعليم المسيحي</div>
+  </div>
+</header>
+
+<main>
+  <div class="card noprint">
+    <h2 style="margin:0 0 6px;font-size:17px;color:var(--brown-800)">اعرف نتيجتك</h2>
+    <p class="muted small" style="margin:0 0 12px">امسح الكود اللي على كارطتك، أو اكتب رقمك.</p>
+    <button id="scanBtn" class="btn primary">📷 امسح كودك</button>
+    <div id="camWrap">
+      <video id="video" playsinline muted autoplay webkit-playsinline></video>
+      <div class="frame"><span></span><span></span><span></span><span></span></div>
+    </div>
+    <p class="hint" id="camHint">وجّه الكاميرا على الكود اللي في الكارت</p>
+    <div style="margin-top:12px">
+      <input id="codeInput" inputmode="text" placeholder="أو اكتب رقمك هنا" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button id="goBtn" class="btn gold" style="margin-top:8px">اعرض نتيجتي</button>
+    </div>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div id="sheet">
+    <div class="card">
+      <div class="printhead">
+        <img src="assets/logo-256.png" alt="">
+        <div>
+          <div class="n">مركز القديس البابا اثناسيوس الرسولي</div>
+          <div class="d">للتعليم المسحي · بيان نتيجة الطالب</div>
+        </div>
+      </div>
+      <div class="who">
+        <div>
+          <div class="nm" id="stName">—</div>
+          <div class="cd">رقم الطالب: <span id="stCode">—</span></div>
+        </div>
+        <img class="logo" src="assets/logo-256.png" alt="">
+      </div>
+      <div id="rows"></div>
+      <div class="att"><span>الحضور</span><span id="attLine">—</span></div>
+      <div class="grand">
+        <span class="lab">المجموع</span>
+        <span class="val" id="grandVal">—</span>
+      </div>
+      <p class="muted small" id="grandNote" style="margin:10px 0 0"></p>
+      <div class="sign">
+        <span>توقيع المسؤول: ..............................</span>
+        <span id="printDate">—</span>
+      </div>
+      <div class="foot" id="foot"></div>
+    </div>
+    <div class="noprint" style="display:flex;gap:8px;margin-top:12px">
+      <button id="printBtn" class="btn gold">اطبع النتيجة</button>
+      <button id="againBtn" class="btn ghost">طالب تاني</button>
+    </div>
+  </div>
+</main>
+
+<script src="vendor/jsQR.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  var ATTN_MAX = 100;   // attendance counts as one more subject out of 100
+  var cfg = (window.HUDOOR_CONFIG || {});
+  var url = (cfg.sbUrl || '').replace(/\/+$/, '');
+  var key = cfg.sbKey || '';
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+  function r1(n) { return Math.round(n * 10) / 10; }
+
+  var stream = null, raf = 0, detector = null, running = false;
+
+  function stopCam() {
+    running = false;
+    if (raf) cancelAnimationFrame(raf), raf = 0;
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    el('camWrap').classList.remove('on');
+    el('scanBtn').textContent = '📷 امسح كودك';
+  }
+
+  async function startCam() {
+    el('err').textContent = '';
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch (e) {
+      el('err').textContent = 'مش قادر أفتح الكاميرا. اكتب رقمك تحت.';
+      return;
+    }
+    var v = el('video');
+    v.srcObject = stream;
+    await v.play().catch(function () {});
+    el('camWrap').classList.add('on');
+    el('scanBtn').textContent = '✕ اقفل الكاميرا';
+    running = true;
+    if ('BarcodeDetector' in window) {
+      try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { detector = null; }
+    }
+    tick();
+  }
+
+  var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  async function tick() {
+    if (!running) return;
+    var v = el('video');
+    try {
+      if (detector) {
+        var codes = await detector.detect(v);
+        if (codes && codes.length && codes[0].rawValue) { onCode(codes[0].rawValue); return; }
+      } else if (v.videoWidth) {
+        canvas.width = v.videoWidth; canvas.height = v.videoHeight;
+        ctx.drawImage(v, 0, 0);
+        var d = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        var r = jsQR(d.data, d.width, d.height, { inversionAttempts: 'dontInvert' });
+        if (r && r.data) { onCode(r.data); return; }
+      }
+    } catch (e) {}
+    raf = requestAnimationFrame(tick);
+  }
+
+  function onCode(text) {
+    stopCam();
+    var code = String(text || '').trim();
+    // a QR may carry just the code, or a link ending with it
+    var m = code.match(/[?&]c=([^&]+)/);
+    if (m) code = decodeURIComponent(m[1]);
+    el('codeInput').value = code;
+    load(code);
+  }
+
+  async function load(code) {
+    el('err').textContent = '';
+    if (!code) { el('err').textContent = 'اكتب رقمك الأول'; return; }
+    el('goBtn').disabled = true;
+    try {
+      var res = await fetch(url + '/rest/v1/rpc/student_result', {
+        method: 'POST',
+        headers: { 'apikey': key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_code: code })
+      });
+      var data = await res.json();
+      if (!data || !data.ok) {
+        el('err').textContent = 'مفيش طالب بالرقم ده. راجع الرقم اللي على الكارت.';
+        el('sheet').classList.remove('on');
+        return;
+      }
+      render(data);
+    } catch (e) {
+      el('err').textContent = 'مش قادر أوصل للنتيجة. جرّب تاني.';
+    } finally {
+      el('goBtn').disabled = false;
+    }
+  }
+
+  function total(settings, scores) {
+    var max = Number(settings.max) || 100;
+    var comps = Array.isArray(settings.components) && settings.components.length
+      ? settings.components
+      : [{ key: 'final', max: max, weight: 100 }];
+    var sum = 0, entered = 0;
+    comps.forEach(function (c) {
+      var v = scores[c.key];
+      if (v === undefined || v === null || v === '') return;
+      var cmax = Number(c.max) || 0, w = Number(c.weight) || 0;
+      if (!cmax) return;
+      sum += (Number(v) / cmax) * (w / 100) * max;
+      entered++;
+    });
+    if (!entered) return null;
+    return { total: r1(sum), max: max };
+  }
+
+  function render(data) {
+    var st = data.student || {};
+    el('stName').textContent = st.name || '—';
+    el('stCode').textContent = st.code || '—';
+
+    var subs = (data.subjects || []).slice();
+    var sumTotal = 0, sumMax = 0, rowsHtml = '', any = false;
+    if (!subs.length) {
+      rowsHtml = '<p class="muted small">لسه مفيش مواد متسجلة.</p>';
+    } else {
+      rowsHtml = '<table><thead><tr><th>المادة</th><th>من</th><th>الدرجة</th></tr></thead><tbody>' +
+        subs.map(function (s) {
+          var t = total(s, s.scores || {});
+          if (t) { sumTotal += t.total; sumMax += t.max; any = true; }
+          return '<tr><td>' + esc(s.subject) + '</td><td>' + esc(s.max) + '</td><td class="tot">' +
+            (t ? t.total : '—') + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+    el('rows').innerHTML = rowsHtml;
+
+    var a = data.attendance || { present: 0, days: 0 };
+    var pct = a.days ? Math.round((a.present / a.days) * 100) : 0;
+    var attPoints = a.days ? r1((a.present / a.days) * ATTN_MAX) : 0;
+    el('attLine').textContent = a.days
+      ? a.present + ' من ' + a.days + ' يوم (' + pct + '٪) — ' + attPoints + ' من ' + ATTN_MAX
+      : 'مفيش أيام مسجلة لسه';
+
+    var grand = any ? r1(sumTotal + attPoints) : null;
+    el('grandVal').textContent = grand === null ? '—' : grand;
+    el('grandNote').textContent = any
+      ? 'المجموع = درجات المواد (' + r1(sumTotal) + ' من ' + sumMax + ') + الحضور (' + attPoints + ' من ' + ATTN_MAX + ')'
+      : 'لسه مفيش درجات متسجلة في المواد.';
+    el('foot').textContent = 'النتيجة دي صادرة من برنامج إدارة مركز البابا اثناسيوس. لو في حاجة مش واضحة كلّم مسؤول المركز.';
+    var d = new Date();
+    el('printDate').textContent = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: '2-digit', month: 'long', year: 'numeric' }).format(d);
+    el('sheet').classList.add('on');
+    el('sheet').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  el('scanBtn').onclick = function () { running ? stopCam() : startCam(); };
+  el('goBtn').onclick = function () { load(el('codeInput').value.trim()); };
+  el('codeInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') load(el('codeInput').value.trim()); });
+  el('printBtn').onclick = function () { window.print(); };
+  el('againBtn').onclick = function () {
+    stopCam();
+    el('sheet').classList.remove('on');
+    el('codeInput').value = '';
+    el('err').textContent = '';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  // ?c=CODE opens straight on a result (useful for a link from a message)
+  var q = new URLSearchParams(location.search).get('c');
+  if (q) { el('codeInput').value = q; load(q); }
+})();
+</script>
+</body>
+</html>

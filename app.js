@@ -1054,6 +1054,9 @@ async function init() {
     toast('اتضاف ' + added.length + ' طالب');
   };
 
+  var slb = el('studentLinkBtn');
+  if (slb) slb.onclick = function () { window.open('student.html', '_blank'); };
+
   el('printBtn').onclick = function () {
     // "كروت QR" always prints everyone: clear any leftover set first
     printSel = {}; saveSel();
