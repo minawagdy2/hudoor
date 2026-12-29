@@ -24,13 +24,13 @@ var CardTemplate = (function () {
   // QR sits in the rounded frame on the left, the name to the left of "الاسم:".
   var DESIGN = {
     mode: 'design',
-    image: 'assets/card-design.jpg',
-    aspect: 0.632,        // 639 / 1011
-    cardW: 90,            // mm
-    cardH: 56.9,          // mm
+    image: 'assets/card-design.png',
+    aspect: 0.6298,       // 638 / 1013 (85.6 x 54 mm)
+    cardW: 85.6,          // mm — the card's true size
+    cardH: 54,            // mm
     perRow: 2,
-    name: { right: 16.4, y: 51.8, w: 38.5, size: 5.6, min: 3.0, color: '#7d4f38', align: 'right' },
-    qr: { x: 23.74, y: 46.95, size: 28.5 },
+    name: { right: 16.1, y: 52, w: 38, size: 5.8, min: 3.2, color: '#7d4f38', align: 'right' },
+    qr: { x: 23.89, y: 46.24, size: 28.4 },
     code: { show: false, x: 50, y: 92, size: 4 }
   };
 

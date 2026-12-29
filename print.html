@@ -16,7 +16,8 @@
   .hint{font-size:13px;color:#6d5a45;padding:10px 16px 0;text-align:center}
   .sheet{background:#fff;margin:10px auto;padding:6mm;max-width:210mm;box-shadow:0 2px 10px rgba(42,26,16,.12)}
   .grid{display:flex;flex-wrap:wrap;gap:3mm;justify-content:center;align-items:flex-start}
-  .empty{padding:40px;text-align:center;color:#6d5a45;grid-column:1/-1}
+  .empty{padding:40px;text-align:center;color:#6d5a45;width:100%}
+  .slot{position:relative;outline:0.2mm dashed #b9b0a4;outline-offset:1.4mm}
   @media screen and (max-width:700px){
     .sheet{padding:3mm}
     .grid{gap:2mm}
@@ -62,7 +63,12 @@
       return;
     }
     var frag = document.createDocumentFragment();
-    rows.forEach(function (s) { frag.appendChild(CardTemplate.cardEl(s, tpl)); });
+    rows.forEach(function (s) {
+      var slot = document.createElement('div');
+      slot.className = 'slot';
+      slot.appendChild(CardTemplate.cardEl(s, tpl));
+      frag.appendChild(slot);
+    });
     grid.appendChild(frag);
     fit();
   }
