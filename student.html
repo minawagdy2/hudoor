@@ -168,13 +168,13 @@
 </main>
 
 <script src="vendor/jsQR.js"></script>
-<script src="config.js"></script>
+<script src="config.js?v=50"></script>
 <script>
 (function () {
   var ATTN_MAX = 100;   // attendance counts as one more subject out of 100
-  var cfg = (window.HUDOOR_CONFIG || {});
-  var url = (cfg.sbUrl || '').replace(/\/+$/, '');
-  var key = cfg.sbKey || '';
+  var cfg = window.APP_CONFIG || window.HUDOOR_CONFIG || {};
+  var url = String(cfg.supabaseUrl || cfg.sbUrl || '').replace(/\/+$/, '');
+  var key = cfg.supabaseKey || cfg.sbKey || '';
 
   function el(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
