@@ -374,7 +374,7 @@ function renderStudents() {
 
   if (!shown.length) {
     list.innerHTML = '<div class="card muted" style="text-align:center">' +
-      (q ? 'مفيش نتايج' : 'لسه مفيش طلاب. اضغط "+ طالب جديد" أو "+ دفعة أسماء"، أو جرّب طلاب تجريبيين من الإعدادات.') + '</div>';
+      (q ? 'مفيش نتايج' : 'لسه مفيش طلاب. اضغط "+ طالب جديد" أو "+ دفعة أسماء".') + '</div>';
     return;
   }
   list.innerHTML = shown.map(function (s) {
@@ -831,14 +831,6 @@ async function askDelete(id) {
   };
 }
 
-/* ---------- demo ---------- */
-function seedDemo() {
-  var names = ['مينا وجدي', 'بيشوي سمير', 'مارينا عاطف', 'كيرلس ماجد', 'مريم نبيل', 'أبانوب رامي', 'فادي ميشيل', 'ساندرا عماد', 'مينا صفوت', 'جورج عادل'];
-  var added = Store.addStudents(names.map(function (n) { return { name: n }; }));
-  Store.Sync.pushStudents(added);
-  renderStudents(); renderCounter(); toast('اتضاف ' + added.length + ' طالب تجريبي');
-}
-
 /* ---------- init ---------- */
 var appInited = false;
 
@@ -1117,7 +1109,6 @@ async function init() {
     downloadFile('نسخة-حضور-' + Store.dISO() + '.json', JSON.stringify(Store.exportAll(), null, 1), 'application/json');
     toast('اتنزلت النسخة');
   };
-  el('demoBtn').onclick = seedDemo;
   el('wipeBtn').onclick = function () {
     if (!confirm('هيتمسح كل الطلاب والحضور من الموبايل ده. متأكد؟')) return;
     Store.wipe();
