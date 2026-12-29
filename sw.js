@@ -1,10 +1,11 @@
-const CACHE = 'hudoor-v10';
+const CACHE = 'hudoor-v13';
 const ASSETS = [
   './', './index.html', './app.css', './app.js', './template.js',
   './vendor/jsQR.js', './vendor/qrcode.js',
   './manifest.webmanifest', './print.html', './setup.html',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png',
-  './assets/logo-256.png', './assets/logo-512.png', './assets/card-bg.png'
+  './assets/logo-256.png', './assets/logo-512.png', './assets/card-bg.png',
+  './assets/card-design.png', './assets/fonts/baloo-arabic-700.woff2'
 ];
 
 self.addEventListener('install', e => {

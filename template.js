@@ -29,8 +29,8 @@ var CardTemplate = (function () {
     cardW: 85.6,          // mm — the card's true size
     cardH: 54,            // mm
     perRow: 2,
-    name: { right: 18.2, y: 52, w: 35, size: 5.5, min: 3.3, color: '#7d4f38', align: 'right' },
-    qr: { x: 23.89, y: 45.6, size: 27.6 },
+    name: { right: 16.3, y: 52, w: 36, size: 5.6, min: 3.3, color: '#7d4f38', align: 'right' },
+    qr: { x: 23.94, y: 46.7, size: 24.7 },
     code: { show: false, x: 50, y: 92, size: 4 }
   };
 
@@ -97,7 +97,7 @@ var CardTemplate = (function () {
     var pxPerMm = 96 / 25.4;
     var box = boxWmm * pxPerMm;
     var c = document.createElement('canvas').getContext('2d');
-    var fam = '"Segoe UI","Noto Naskh Arabic","Cairo",system-ui,sans-serif';
+    var fam = '"HudoorCard","Segoe UI","Noto Naskh Arabic",system-ui,sans-serif';
     var size = startMm;
     function w(mm) { c.font = '700 ' + (mm * pxPerMm) + 'px ' + fam; return c.measureText(text).width; }
     while (size > minMm && w(size) > box) size -= 0.1;
@@ -182,7 +182,7 @@ var CardTemplate = (function () {
     var fs = fit.size.toFixed(2);
     var txt = fit.lines === 2 ? (fit.a + '<br>' + fit.b) : esc(st.name);
     var out = '<img class="tbg" src="' + t.image + '" alt="">';
-    out += '<div class="tname rtl" style="right:' + (t.name.right || 18.2) + '%;top:' + (t.name.y || 51.8) + '%;width:' +
+    out += '<div class="tname rtl" style="right:' + (t.name.right || 16.3) + '%;top:' + (t.name.y || 51.8) + '%;width:' +
       (t.name.w || 38.5) + '%;font-size:' + fs + 'mm;line-height:' + (fit.lines === 2 ? 1.05 : 1.1) + ';color:' +
       (t.name.color || '#7d4f38') + '">' + txt + '</div>';
     out += '<div class="tqr" style="' + pos(t.qr.x, t.qr.y) + ';width:' + qrSize + 'mm;height:' + qrSize +
@@ -206,13 +206,14 @@ var CardTemplate = (function () {
   }
 
   var CSS = [
+    '@font-face{font-family:"HudoorCard";src:url("assets/fonts/baloo-arabic-700.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}',
     '.cardbox{position:relative;overflow:hidden;background:#fff;color:#3a2112;break-inside:avoid;page-break-inside:avoid}',
     '.cardbox .tbg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}',
     '.cardbox .blogo{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#fff;box-shadow:0 0 0 0.4mm #c9a227}',
     '.cardbox .borg{position:absolute;transform:translate(-50%,-50%);font-weight:700;line-height:1.15;color:#4d2c17;text-align:center;white-space:nowrap}',
     '.cardbox .borg2{position:absolute;transform:translate(-50%,-50%);color:#8a6a1c;text-align:center;white-space:nowrap}',
     '.cardbox .tname{position:absolute;transform:translate(-50%,-50%);text-align:center;line-height:1.15;font-weight:700;overflow:hidden;max-height:2.4em}',
-    '.cardbox .tname.rtl{transform:translateY(-50%);text-align:right;direction:rtl;white-space:normal;overflow:visible;max-height:none}',
+    '.cardbox .tname.rtl{transform:translateY(-50%);text-align:right;direction:rtl;white-space:normal;overflow:visible;max-height:none;font-family:"HudoorCard","Segoe UI","Noto Naskh Arabic",system-ui,sans-serif;font-weight:700}',
     '.cardbox .tqr{position:absolute;transform:translate(-50%,-50%);background:#fff;padding:1.2%;border-radius:2%}',
     '.cardbox .tqr svg{width:100%;height:100%;display:block}',
     '.cardbox .tcode{position:absolute;transform:translate(-50%,-50%);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.1em;text-align:center}'
