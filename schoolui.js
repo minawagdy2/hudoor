@@ -201,11 +201,21 @@ var SchoolUI = (function () {
     var admin = School.isAdmin();
     el('gradesAdminBar').classList.toggle('hidden', !admin);
 
+    // a closed term is read only: its marks are kept, not editable until it is reopened
+    var statusByKey = {};
+    try {
+      var allTerms = await School.allTerms();
+      (allTerms || []).forEach(function (x) { statusByKey[x.key] = x.status; });
+    } catch (e) { statusByKey = {}; }
+    var closed = statusByKey[state.term] === 'closed';
+
     // term chips
     var termsHtml = '';
     if (state.terms.length) {
       termsHtml = '<div class="chips">' + state.terms.map(function (t) {
-        return '<button class="chip' + (t.term === state.term ? ' on' : '') + '" data-term="' + esc(t.term) + '">' + esc(t.term) + '</button>';
+        var shut = statusByKey[t.term] === 'closed';
+        return '<button class="chip' + (t.term === state.term ? ' on' : '') + '" data-term="' + esc(t.term) + '">' +
+          esc(t.term) + (shut ? ' (مقفول)' : '') + '</button>';
       }).join('') + '</div>';
     } else {
       termsHtml = '<div class="card"><p class="muted small">الترم ' + esc(state.term) +
@@ -251,7 +261,7 @@ var SchoolUI = (function () {
         comps.map(function (c) {
           var v = sc[c.key];
           return '<td><input class="gscore" inputmode="decimal" data-comp="' + esc(c.key) + '" value="' +
-            (v === null || v === undefined ? '' : esc(v)) + '" placeholder="—"></td>';
+            (v === null || v === undefined ? '' : esc(v)) + '" placeholder="—"' + (closed ? ' disabled' : '') + '></td>';
         }).join('') +
         '<td class="gtotal">' + (t ? t.total : '—') + '</td>' +
         '</tr>';
@@ -262,7 +272,10 @@ var SchoolUI = (function () {
       (Number(state.settings.attendance_weight) > 0 ? ' · الحضور ' + esc(state.settings.attendance_weight) + '%' : '') +
       '</div>' +
       '<div class="gtablewrap"><table class="gtable"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
-      '<div class="row" style="margin-top:10px"><button id="saveGradesBtn" class="btn primary wide">حفظ الدرجات</button></div>';
+      (closed
+        ? '<div class="card" id="closedTermNote"><p class="muted small">الترم ده مقفول، فدرجاته بتتشاف بس ومحفوظة زي ما هي. لو محتاج تضيف أو تعدّل فيه، افتحه تاني من شاشة النتيجة.</p>' +
+          '<div class="row"><button id="goReopenBtn" class="btn ghost wide">افتحه من النتيجة</button></div></div>'
+        : '<div class="row" style="margin-top:10px"><button id="saveGradesBtn" class="btn primary wide">حفظ الدرجات</button></div>');
 
     Array.prototype.forEach.call(wrap.querySelectorAll('.chip[data-term]'), function (c) {
       c.onclick = async function () {
@@ -271,6 +284,19 @@ var SchoolUI = (function () {
         await renderGrades();
       };
     });
+    if (closed) {
+      var goBtn = el('goReopenBtn');
+      if (goBtn) goBtn.onclick = async function () {
+        go('final');
+        await renderTermCard();
+        var ft = el('finalTerm');
+        await fillTermSelect();
+        if (ft) ft.value = state.term;
+        updateReopenRow();
+        await renderFinal();
+      };
+      return;
+    }
     Array.prototype.forEach.call(wrap.querySelectorAll('input.gscore'), function (inp) {
       inp.oninput = function () {
         var tr = inp.closest('tr');
@@ -288,6 +314,7 @@ var SchoolUI = (function () {
 
   async function saveGrades() {
     var btn = el('saveGradesBtn');
+    if (!btn) return;
     btn.disabled = true;
     btn.textContent = 'بيحفظ…';
     var comps = state.settings.components || [];

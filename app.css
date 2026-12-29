@@ -633,3 +633,6 @@ input,textarea,select,.result{background-color:#fff}
 
 /* the term selector kept its intrinsic width and clipped the year */
 #finalTerm{flex:1 1 0;min-width:0;max-width:100%;font-size:15px}
+
+/* a closed term's marks are read only: they stay readable, not typable */
+.gtable input.gscore:disabled{background:#f4efe6;color:var(--brown-700);opacity:1;-webkit-text-fill-color:var(--brown-700)}
