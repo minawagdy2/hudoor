@@ -626,30 +626,19 @@ var Store = (function () {
               if (local && local.pending) return;   // local scan still waiting to be sent
               att[d][id] = { t: map[id].t, by: map[id].by || '' };
             });
+            Object.keys(att[d]).forEach(function (id) {
+              if (att[d][id] && att[d][id].pending) return;
+              if (!map[id]) delete att[d][id];
+            });
           });
           saveAtt();
         }
         await Sync.ensureStudents();
-        var from = dISO(new Date(Date.now() - 90 * 864e5));
-        var requeued = 0;
-        Object.keys(att).forEach(function (d) {
-          if (d < from) return;
-          Object.keys(att[d]).forEach(function (id) {
-            var rec = att[d][id];
-            if (!rec || rec.pending) return;
-            if (data.attendance && data.attendance[d] && data.attendance[d][id]) return;
-            var st = byId(id);
-            if (!st) return;
-            queue.push({ day: d, studentId: id, code: st.code, by: rec.by || '', ts: Date.now() });
-            rec.pending = 1;
-            requeued++;
-          });
-        });
-        if (requeued) { saveAtt(); saveQueue(); }
+        // no re-queueing of local rows the server does not have: the server is
+        // the record. Unsent scans live in the queue, not in this cache.
         cfg.lastPull = Date.now();
         cfg.lastError = '';
         saveCfg();
-        if (requeued) Sync.flush();
         return true;
       } catch (e) {
         cfg.lastError = e.message || String(e);
