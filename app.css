@@ -595,3 +595,10 @@ input,textarea,select,.result{background-color:#fff}
 .card{background:rgba(255,253,249,.87)}
 .item{background:rgba(255,255,255,.90)}
 .summary div{background:rgba(255,255,255,.89)}
+
+/* the hint sits under the camera, not inside it: nothing competes with the
+   frame, so the black area reads as one centred square */
+.camhint{
+  position:static;inset:auto;color:var(--brown-600);text-shadow:none;
+  font-size:var(--fs-3);font-weight:600;text-align:center;margin:8px 0 2px;padding:0;
+}
