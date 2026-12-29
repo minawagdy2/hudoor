@@ -122,8 +122,9 @@ function renderBanner() {
     txt = 'مفيش نت. ' + pending + ' تسجيل محفوظ على الموبايل، وهيتلرفع لوحده أول ما النت يرجع.';
   } else if (failed || mins >= 2) {
     cls = 'banner warn';
+    var why = (Store.cfg.lastError || '').trim();
     txt = 'مش قادر أرفع ' + pending + ' تسجيل' + (mins >= 1 ? ' من ' + mins + ' دقيقة' : '') +
-      '. محفوظين على الموبايل ومش هيضيعوا، جرّب الزرار أو استنى النت.';
+      '. محفوظين على الموبايل ومش هيضيعوا' + (why ? ' — السبب: ' + why : '') + '.';
   } else {
     txt = 'بترفع ' + pending + ' تسجيل…';
   }
