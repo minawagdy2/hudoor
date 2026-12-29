@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=30">
+<link rel="stylesheet" href="app.css?v=31">
 </head>
 <body>
 
@@ -86,6 +86,22 @@
         <button id="addOneBtn" class="btn">+ طالب جديد</button>
         <button id="addManyBtn" class="btn ghost">+ دفعة أسماء</button>
         <button id="printBtn" class="btn gold">كروت QR</button>
+        <button id="pickBtn" class="btn ghost">اختار كروت</button>
+      </div>
+    </div>
+
+    <div id="printBar" class="card hidden">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <b id="selCount">محدد 0</b>
+        <span class="muted small">دوس على الطالب عشان تحدده</span>
+      </div>
+      <div class="row">
+        <button id="selAllBtn" class="btn ghost">تحديد الظاهر</button>
+        <button id="selNoneBtn" class="btn ghost">مسح التحديد</button>
+      </div>
+      <div class="row">
+        <button id="selPrintBtn" class="btn primary">اطبع المحدد</button>
+        <button id="selCancelBtn" class="btn ghost">إلغاء</button>
       </div>
     </div>
 
@@ -278,13 +294,13 @@
 <div id="toast" class="toast hidden"></div>
 <canvas id="canvas" class="hidden"></canvas>
 
-<script src="config.js?v=30"></script>
-<script src="vendor/jsQR.js?v=30"></script>
-<script src="vendor/qrcode.js?v=30"></script>
-<script src="template.js?v=30"></script>
-<script src="store.js?v=30"></script>
-<script src="app.js?v=30"></script>
-<script src="school.js?v=30"></script>
-<script src="schoolui.js?v=30"></script>
+<script src="config.js?v=31"></script>
+<script src="vendor/jsQR.js?v=31"></script>
+<script src="vendor/qrcode.js?v=31"></script>
+<script src="template.js?v=31"></script>
+<script src="store.js?v=31"></script>
+<script src="app.js?v=31"></script>
+<script src="school.js?v=31"></script>
+<script src="schoolui.js?v=31"></script>
 </body>
 </html>

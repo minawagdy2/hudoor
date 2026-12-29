@@ -374,6 +374,13 @@ function renderStudents() {
     return;
   }
   list.innerHTML = shown.map(function (s) {
+    if (selMode) {
+      var on = !!printSel[s.id];
+      return '<div class="item selrow' + (on ? ' on' : '') + '" data-sel="' + esc(s.id) + '">' +
+        '<span class="tick">' + (on ? '✓' : '') + '</span>' +
+        '<div class="who"><div class="nm">' + esc(s.name) + '</div><div class="cd">' + esc(s.code) + '</div></div>' +
+        '</div>';
+    }
     var rec = Store.recOf(day, s.id);
     var chip = rec
       ? '<span class="chip ' + (rec.pending ? 'pend' : 'on') + '">' + (rec.pending ? 'بيتبعت' : 'حاضر ' + rec.t) + '</span>'
@@ -384,6 +391,33 @@ function renderStudents() {
       '<button class="mini" data-act="menu" data-id="' + esc(s.id) + '">⋯</button>' +
       '</div>';
   }).join('');
+  if (selMode) updateSelBar();
+}
+
+/* ---------- print selection ---------- */
+var PSET = 'hudoor.printset.v1';
+var selMode = false;
+var printSel = {};
+function loadSel() {
+  printSel = {};
+  try {
+    var a = JSON.parse(localStorage.getItem(PSET) || '[]');
+    if (Array.isArray(a)) a.forEach(function (id) { if (id) printSel[id] = true; });
+  } catch (e) { printSel = {}; }
+}
+function saveSel() {
+  try { localStorage.setItem(PSET, JSON.stringify(Object.keys(printSel))); } catch (e) {}
+}
+function selCount() { return Object.keys(printSel).length; }
+function updateSelBar() {
+  var c = el('selCount');
+  if (c) c.textContent = 'محدد ' + selCount() + ' من ' + Store.activeStudents().length;
+}
+function setSelMode(on) {
+  selMode = !!on;
+  el('printBar').classList.toggle('hidden', !selMode);
+  if (selMode) { stQuery = el('stSearch').value = ''; }
+  renderStudents();
 }
 
 function studentMenu(id) {
@@ -1007,9 +1041,41 @@ async function init() {
     toast('اتضاف ' + added.length + ' طالب');
   };
 
-  el('printBtn').onclick = function () { window.open('print.html', '_blank'); };
+  el('printBtn').onclick = function () {
+    // "كروت QR" always prints everyone: clear any leftover set first
+    printSel = {}; saveSel();
+    window.open('print.html', '_blank');
+  };
+
+  el('pickBtn').onclick = function () { loadSel(); setSelMode(true); };
+  el('selCancelBtn').onclick = function () { setSelMode(false); };
+  el('selNoneBtn').onclick = function () { printSel = {}; saveSel(); renderStudents(); };
+  el('selAllBtn').onclick = function () {
+    var q = stQuery.trim().toLowerCase();
+    var shown = sortedStudents().filter(function (s) {
+      if (s.active === false) return false;
+      if (!q) return true;
+      return (s.name || '').toLowerCase().indexOf(q) >= 0 || (s.code || '').toLowerCase().indexOf(q) >= 0;
+    });
+    shown.forEach(function (s) { printSel[s.id] = true; });
+    saveSel(); renderStudents();
+  };
+  el('selPrintBtn').onclick = function () {
+    var ids = Object.keys(printSel).filter(function (id) { return !!Store.byId(id); });
+    if (!ids.length) { toast('اختار طالب واحد على الأقل'); return; }
+    printSel = {}; ids.forEach(function (id) { printSel[id] = true; }); saveSel();
+    window.open('print.html', '_blank');
+  };
 
   el('studentsList').addEventListener('click', function (e) {
+    if (selMode) {
+      var sel = e.target.closest('[data-sel]');
+      if (!sel) return;
+      var sid = sel.getAttribute('data-sel');
+      if (printSel[sid]) delete printSel[sid]; else printSel[sid] = true;
+      saveSel(); renderStudents();
+      return;
+    }
     var row = e.target.closest('.item[data-id]');
     if (!row) return;
     studentMenu(row.getAttribute('data-id'));
