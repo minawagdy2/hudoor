@@ -26,7 +26,8 @@ var Store = (function () {
     q: 'hudoor.queue.v2',
     st1: 'hudoor.students.v1',
     at1: 'hudoor.att.v1',
-    q1: 'hudoor.queue.v1'
+    q1: 'hudoor.queue.v1',
+    auth: 'hudoor.auth.v1'
   };
   var ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -106,6 +107,78 @@ var Store = (function () {
     }
     if (AC.staff && !cfg.staff) cfg.staff = AC.staff;
   } catch (e) {}
+
+  /* ---------- staff session (Supabase Auth) ----------------------------
+     The database refuses everything without a session, so this is the gate:
+     no token, no rows. The token is kept on the device so the app still
+     opens and records with no network; it is refreshed when the net returns.
+     ------------------------------------------------------------------- */
+  var session = lsGet(K.auth, null);   // {access_token, refresh_token, expires_at, email}
+
+  function authSave(j) {
+    session = {
+      access_token: j.access_token,
+      refresh_token: j.refresh_token || (session && session.refresh_token) || '',
+      expires_at: Date.now() + Math.max(60, (j.expires_in || 3600) - 60) * 1000,
+      email: (j.user && j.user.email) || (session && session.email) || ''
+    };
+    lsSet(K.auth, session);
+    return session;
+  }
+
+  var Auth = {
+    session: function () { return session; },
+    email: function () { return (session && session.email) || ''; },
+    signedIn: function () { return !!(session && session.access_token); },
+    tokenFresh: function () { return !!(session && session.access_token && Date.now() < session.expires_at); },
+    onExpire: null,
+
+    signIn: async function (email, password) {
+      if (!cfg.sbUrl || !cfg.sbKey) throw new Error('قاعدة البيانات مش متظبطة');
+      var res = await fetch(cfg.sbUrl.replace(/\/+$/, '') + '/auth/v1/token?grant_type=password', {
+        method: 'POST', cache: 'no-store',
+        headers: { 'apikey': cfg.sbKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: String(email || '').trim(), password: String(password || '') })
+      });
+      var j = null;
+      try { j = await res.json(); } catch (e) {}
+      if (!res.ok || !j || !j.access_token) {
+        var msg = (j && (j.error_description || j.msg || j.error)) || '';
+        if (/invalid/i.test(msg) || res.status === 400) throw new Error('الإيميل أو كلمة السر غلط');
+        throw new Error(msg || ('مش قادر أدخل (' + res.status + ')'));
+      }
+      return authSave(j);
+    },
+
+    refresh: async function () {
+      if (!session || !session.refresh_token) return false;
+      try {
+        var res = await fetch(cfg.sbUrl.replace(/\/+$/, '') + '/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST', cache: 'no-store',
+          headers: { 'apikey': cfg.sbKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: session.refresh_token })
+        });
+        var j = null;
+        try { j = await res.json(); } catch (e) {}
+        if (!res.ok || !j || !j.access_token) {
+          if (res.status === 400 || res.status === 401) {
+            var keepEmail = session.email;
+            session = { email: keepEmail };          // token gone, email remembered for the form
+            lsSet(K.auth, session);
+            if (Auth.onExpire) try { Auth.onExpire(); } catch (e) {}
+          }
+          return false;
+        }
+        authSave(j);
+        return true;
+      } catch (e) { return false; }
+    },
+
+    signOut: function () {
+      session = null;
+      try { localStorage.removeItem(K.auth); } catch (e) {}
+    }
+  };
 
   var students = lsGet(K.st, null);   // [{id, code, name, active}]
   var att = lsGet(K.at, null);        // {day: {studentId: {t, by, pending}}}
@@ -319,12 +392,12 @@ var Store = (function () {
   /* --- Supabase (PostgREST) --- */
   ADAPTERS.sb = {
     configured: function () { return !!(cfg.sbUrl && cfg.sbKey); },
-    rest: async function (path, opts) {
+    rest: async function (path, opts, retried) {
       opts = opts || {};
       var base = cfg.sbUrl.replace(/\/+$/, '');
+      if (session && session.access_token && !Auth.tokenFresh()) await Auth.refresh();
       var headers = Object.assign({ 'apikey': cfg.sbKey }, opts.headers || {});
-      // legacy anon JWT keys also go in Authorization; publishable keys do not
-      if (cfg.sbKey.indexOf('eyJ') === 0) headers['Authorization'] = 'Bearer ' + cfg.sbKey;
+      if (session && session.access_token) headers['Authorization'] = 'Bearer ' + session.access_token;
       if (opts.body) headers['Content-Type'] = 'application/json';
       var res = await fetch(base + '/rest/v1/' + path, {
         method: opts.method || 'GET',
@@ -335,8 +408,12 @@ var Store = (function () {
       var text = await res.text();
       var data = null;
       try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+      if (res.status === 401 && !retried && session && session.refresh_token) {
+        if (await Auth.refresh()) return ADAPTERS.sb.rest(path, opts, true);
+      }
       if (!res.ok) {
         var msg = (data && (data.message || data.hint)) || ('HTTP ' + res.status);
+        if (res.status === 401 || res.status === 403) msg = 'محتاج تسجيل دخول من جديد';
         var err = new Error(msg);
         err.status = res.status;
         err.code = data && data.code;
@@ -596,7 +673,7 @@ var Store = (function () {
   }
 
   return {
-    TZ: TZ, cfg: cfg,
+    TZ: TZ, cfg: cfg, Auth: Auth,
     get students() { return students; },
     get att() { return att; },
     get queue() { return queue; },

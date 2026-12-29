@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=14">
+<link rel="stylesheet" href="app.css?v=15">
 </head>
 <body>
 
@@ -27,6 +27,18 @@
   </div>
   <button id="syncBtn" class="iconbtn" title="مزامنة" aria-label="مزامنة">⟳</button>
 </header>
+
+
+<div id="gate" class="gate hidden">
+  <img class="glogo" src="assets/logo-256.png" alt="">
+  <div class="gtitle">مركز القديس البابا اثناسيوس الرسولي</div>
+  <div class="gsub">دخول المدرسين</div>
+  <input id="gateEmail" type="email" dir="ltr" placeholder="البريد الإلكتروني" autocomplete="username" autocapitalize="none" spellcheck="false">
+  <input id="gatePass" type="password" dir="ltr" placeholder="كلمة السر" autocomplete="current-password">
+  <button id="gateBtn" class="btn primary wide">دخول</button>
+  <div id="gateErr" class="gerr"></div>
+  <div class="gfoot">أسماء الطلاب والحضور للمدرسين المسجلين فقط.</div>
+</div>
 
 <main>
 
@@ -133,6 +145,14 @@
     </div>
 
     <div class="card">
+      <div class="cardtitle">الحساب</div>
+      <p class="muted small" id="acctState">—</p>
+      <div class="row">
+        <button id="signOutBtn" class="btn ghost">تسجيل خروج</button>
+      </div>
+    </div>
+
+    <div class="card">
       <div class="cardtitle">تصميم كارت الطالب</div>
       <p class="muted small" id="tplState">التصميم الافتراضي (دهبي وبني).</p>
       <div class="row">
@@ -205,11 +225,11 @@
 <div id="toast" class="toast hidden"></div>
 <canvas id="canvas" class="hidden"></canvas>
 
-<script src="config.js?v=14"></script>
-<script src="vendor/jsQR.js?v=14"></script>
-<script src="vendor/qrcode.js?v=14"></script>
-<script src="template.js?v=14"></script>
-<script src="store.js?v=14"></script>
-<script src="app.js?v=14"></script>
+<script src="config.js?v=15"></script>
+<script src="vendor/jsQR.js?v=15"></script>
+<script src="vendor/qrcode.js?v=15"></script>
+<script src="template.js?v=15"></script>
+<script src="store.js?v=15"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

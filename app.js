@@ -531,6 +531,17 @@ function cardReport() {
 
 /* ---------- settings ---------- */
 function renderSettings() {
+  var acct = el('acctState');
+  if (acct) acct.textContent = Store.Auth.signedIn() ? ('مسجّل دخول: ' + (Store.Auth.email() || '—')) : 'مش مسجّل دخول';
+  var so = el('signOutBtn');
+  if (so && !so.__wired) {
+    so.__wired = true;
+    so.onclick = function () {
+      if (!confirm('تسجيل الخروج؟ الحضور المحفوظ على الموبايل مش هيتمسح.')) return;
+      Store.Auth.signOut();
+      location.reload();
+    };
+  }
   el('staffName').value = Store.cfg.staff || '';
   el('sheetUrl').value = Store.cfg.kind === 'sb' ? (Store.cfg.sbUrl || '') : (Store.cfg.url || '');
   el('sheetPass').value = Store.cfg.kind === 'sb' ? (Store.cfg.sbKey || '') : (Store.cfg.pass || '');
@@ -678,8 +689,50 @@ function seedDemo() {
 }
 
 /* ---------- init ---------- */
+var appInited = false;
+
+function showGate(msg) {
+  var g = el('gate');
+  if (!g) return;
+  g.classList.remove('hidden');
+  el('gateErr').textContent = msg || '';
+  el('gateEmail').value = Store.Auth.email() || el('gateEmail').value || '';
+  if (!el('gateEmail').value) setTimeout(function () { try { el('gateEmail').focus(); } catch (e) {} }, 150);
+}
+function hideGate() { var g = el('gate'); if (g) g.classList.add('hidden'); }
+
+async function doSignIn() {
+  var b = el('gateBtn'), err = el('gateErr');
+  var email = el('gateEmail').value.trim(), pass = el('gatePass').value;
+  if (!email || !pass) { err.textContent = 'اكتب الإيميل وكلمة السر'; return; }
+  b.disabled = true; b.textContent = 'بيدخل…'; err.textContent = '';
+  try {
+    await Store.Auth.signIn(email, pass);
+    el('gatePass').value = '';
+    hideGate();
+    init();
+    toast('أهلاً');
+  } catch (e) {
+    err.textContent = e.message || 'مش قادر أدخل';
+  } finally {
+    b.disabled = false; b.textContent = 'دخول';
+  }
+}
+
 function init() {
   CardTemplate.injectCSS(document);
+  Store.Auth.onExpire = function () { showGate('انتهت الجلسة — سجّل دخول تاني'); };
+  if (el('gateBtn') && !el('gateBtn').__wired) {
+    el('gateBtn').__wired = true;
+    el('gateBtn').onclick = doSignIn;
+    el('gatePass').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSignIn(); });
+    el('gateEmail').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSignIn(); });
+  }
+  // nothing with names or attendance renders until there is a session
+  if (!Store.Auth.signedIn()) { showGate(); return; }
+  hideGate();
+  if (appInited) { renderBanner(); renderCounter(); return; }
+  appInited = true;
   renderTop();
   renderBanner();
   renderCounter();
