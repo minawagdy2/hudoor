@@ -457,6 +457,11 @@ var Store = (function () {
       try {
         tombstones = await this.rest('student_tombstones?select=id,code,name,deleted_at&order=deleted_at.desc&limit=5000');
       } catch (e) { tombstones = []; }
+      // attendance deletions are global too, and they outlast the row they removed
+      var attTomb = [];
+      try {
+        attTomb = await this.rest('attendance_tombstones?select=day,student_id&day=gte.' + from + '&limit=20000');
+      } catch (e) { attTomb = []; }
       var out = {};
       (rows || []).forEach(function (r) {
         var d = String(r.day).slice(0, 10);
@@ -466,7 +471,8 @@ var Store = (function () {
       return {
         students: (st || []).map(function (s) { return { id: s.id, code: s.code, name: s.name, active: s.active !== false }; }),
         attendance: out,
-        tombstones: tombstones || []
+        tombstones: tombstones || [],
+        attendanceTombstones: attTomb || []
       };
     },
     mark: async function (item) {
@@ -476,7 +482,13 @@ var Store = (function () {
         headers: { 'Prefer': 'resolution=ignore-duplicates,return=representation' },
         body: { day: day, student_id: item.studentId, code: item.code, by_name: item.by || cfg.staff || Auth.email() || '' }
       });
-      if (res && res.length) return { status: 'ok', day: day, at: hmFromStamp(res[0].at), code: item.code };
+      if (res && res.length) {
+        // a new scan is a new fact: clear the tombstone left by an earlier delete
+        try {
+          await this.rest('attendance_tombstones?day=eq.' + day + '&student_id=eq.' + item.studentId, { method: 'DELETE' });
+        } catch (e) {}
+        return { status: 'ok', day: day, at: hmFromStamp(res[0].at), code: item.code };
+      }
       // already recorded (this device or another one)
       var have = await this.rest('attendance?select=at&day=eq.' + day + '&student_id=eq.' + item.studentId);
       return { status: 'duplicate', day: day, at: have && have.length ? hmFromStamp(have[0].at) : '', code: item.code };
@@ -517,7 +529,10 @@ var Store = (function () {
       return { ok: true };
     },
     remove: async function (studentId, day) {
-      await this.rest('attendance?day=eq.' + day + '&student_id=eq.' + studentId, { method: 'DELETE' });
+      await this.rest('rpc/unmark_attendance', {
+        method: 'POST',
+        body: { p_day: day, p_student: studentId, p_by: cfg.staff || Auth.email() || '' }
+      });
       return { ok: true };
     }
   };
@@ -618,6 +633,15 @@ var Store = (function () {
           serverSeen = {};
           data.students.forEach(function (s) { serverSeen[s.id] = 1; });
           applyServerStudents(data.students);
+        }
+        if (Array.isArray(data.attendanceTombstones) && data.attendanceTombstones.length) {
+          data.attendanceTombstones.forEach(function (t) {
+            var td = String(t.day).slice(0, 10);
+            var rec = att[td] && att[td][t.student_id];
+            if (rec && !rec.pending) delete att[td][t.student_id];
+            if (att[td] && !Object.keys(att[td]).length) delete att[td];
+          });
+          saveAtt();
         }
         if (data.attendance) {
           Object.keys(data.attendance).forEach(function (d) {

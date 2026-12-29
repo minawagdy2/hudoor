@@ -5,7 +5,7 @@
 'use strict';
 
 var SchoolUI = (function () {
-  var state = { subjectId: null, term: '', terms: [], students: [], grades: {}, settings: null, dirty: {} };
+  var state = { subjectId: null, term: '', terms: [], students: [], grades: {}, settings: null, dirty: {}, assign: {} };
 
   function currentTerm() {
     var now = new Date();
@@ -17,6 +17,23 @@ var SchoolUI = (function () {
   function lecturerLabel(id) {
     var s = School.staff.filter(function (x) { return x.id === id; })[0];
     return s ? (s.name || s.email) : (id ? 'محاضر' : 'من غير محاضر');
+  }
+  function staffById(id) {
+    return School.staff.filter(function (x) { return x.id === id; })[0] || null;
+  }
+  function lecturersOf(subjectId) { return (state.assign[subjectId] || []).slice(); }
+  function nameList(ids) {
+    var names = ids.map(function (id) { var p = staffById(id); return p ? (p.name || p.email) : null; }).filter(Boolean);
+    return names.length ? names.join('، ') : 'من غير محاضر';
+  }
+  async function loadAssign() {
+    state.assign = {};
+    try {
+      var rows = await School.loadAssignments();
+      (rows || []).forEach(function (r) {
+        (state.assign[r.subject_id] = state.assign[r.subject_id] || []).push(r.lecturer_id);
+      });
+    } catch (e) { state.assign = {}; }
   }
 
   /* ---------------- subjects screen ---------------- */
@@ -32,6 +49,15 @@ var SchoolUI = (function () {
     }
     var admin = School.isAdmin();
     el('subjAdminBar').classList.toggle('hidden', !admin);
+    if (admin) {
+      try { await School.loadStaff(); } catch (e) {}
+    } else {
+      try {
+        var mine = await School.mySubjects();
+        if (Array.isArray(mine)) School.subjects = mine;
+      } catch (e) {}
+    }
+    await loadAssign();
     if (!School.subjects.length) {
       box.innerHTML = '<div class="card"><p class="muted">' +
         (admin ? 'لسه مفيش مواد. اضغط "مادة جديدة" وتحدد المادة والمحاضر بتاعها.'
@@ -39,15 +65,108 @@ var SchoolUI = (function () {
       return;
     }
     box.innerHTML = School.subjects.map(function (s) {
+      var ids = state.assign[s.id] || [];
       return '<div class="card subj" data-id="' + esc(s.id) + '">' +
         '<div class="subjrow"><div class="subjname">' + esc(s.name) + '</div>' +
         '<div class="subjgo">درجات ›</div></div>' +
-        (admin ? '<div class="muted small">المحاضر: ' + esc(lecturerLabel(s.lecturer_id)) + '</div>' : '') +
+        '<div class="muted small">المحاضرين: ' + esc(nameList(ids)) + '</div>' +
+        (admin ? '<div class="row" style="margin-top:8px">' +
+          '<button class="btn ghost" data-edit="' + esc(s.id) + '">تعديل الاسم</button>' +
+          '<button class="btn ghost" data-staff="' + esc(s.id) + '">المحاضرين</button>' +
+          '<button class="btn danger" data-del="' + esc(s.id) + '">مسح</button>' +
+        '</div>' : '') +
         '</div>';
     }).join('');
     Array.prototype.forEach.call(box.querySelectorAll('.subj'), function (row) {
-      row.onclick = function () { openSubject(row.getAttribute('data-id')); };
+      row.onclick = function (e) {
+        if (e.target.closest('button')) return;
+        openSubject(row.getAttribute('data-id'));
+      };
     });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-edit]'), function (b) {
+      b.onclick = function (e) { e.stopPropagation(); openRenameSubject(b.getAttribute('data-edit')); };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-staff]'), function (b) {
+      b.onclick = function (e) { e.stopPropagation(); openSubjectStaff(b.getAttribute('data-staff')); };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-del]'), function (b) {
+      b.onclick = function (e) { e.stopPropagation(); askDeleteSubject(b.getAttribute('data-del')); };
+    });
+  }
+
+  function openRenameSubject(id) {
+    var s = School.subjects.filter(function (x) { return x.id === id; })[0];
+    if (!s) return;
+    openSheet(
+      '<h3>اسم المادة</h3>' +
+      '<input id="rnName" value="' + esc(s.name) + '">' +
+      '<div class="row" style="margin-top:12px"><button id="rnSave" class="btn primary wide">حفظ</button></div>'
+    );
+    el('rnSave').onclick = async function () {
+      var name = el('rnName').value.trim();
+      if (!name) { toast('اكتب اسم المادة'); return; }
+      try {
+        await School.renameSubject(id, name);
+        closeSheet(); toast('اتحفظ'); renderSubjects();
+      } catch (e) { toast('مش قادر: ' + (e.message || '')); }
+    };
+  }
+
+  function askDeleteSubject(id) {
+    var s = School.subjects.filter(function (x) { return x.id === id; })[0];
+    if (!s) return;
+    openSheet(
+      '<h3>مسح مادة</h3>' +
+      '<p>هتتمسح <b>' + esc(s.name) + '</b> ومعاها درجاتها وإعدادات الترم ومحاضريها. مش هينفع نرجّعها.</p>' +
+      '<div class="row"><button id="dsYes" class="btn danger wide">امسح المادة</button></div>' +
+      '<div class="row"><button id="dsNo" class="btn ghost wide">إلغاء</button></div>'
+    );
+    el('dsNo').onclick = closeSheet;
+    el('dsYes').onclick = async function () {
+      try {
+        await School.removeSubject(id);
+        closeSheet(); toast('اتمسحت'); renderSubjects();
+      } catch (e) { toast('مش قادر: ' + (e.message || '')); }
+    };
+  }
+
+  async function openSubjectStaff(id) {
+    var s = School.subjects.filter(function (x) { return x.id === id; })[0];
+    try { await School.loadStaff(); } catch (e) {}
+    await loadAssign();
+    var assigned = lecturersOf(id);
+    var others = School.staff.filter(function (p) { return assigned.indexOf(p.id) < 0 && p.role !== 'admin'; });
+    openSheet(
+      '<h3>محاضرين ' + esc(s ? s.name : '') + '</h3>' +
+      '<div class="list" id="ssList">' + (assigned.length ? assigned.map(function (lid) {
+        var p = staffById(lid);
+        return '<div class="item"><div class="who"><div class="nm">' + esc(p ? (p.name || p.email) : 'محاضر') + '</div>' +
+          (p ? '<div class="cd" dir="ltr" style="text-align:right">' + esc(p.email) + '</div>' : '') + '</div>' +
+          '<button class="mini" data-rm="' + esc(lid) + '">✕</button></div>';
+      }).join('') : '<div class="muted small">مفيش محاضر على المادة دي.</div>') + '</div>' +
+      (others.length ? '<label style="margin-top:14px">ضيف محاضر</label>' +
+        '<div class="row"><select id="ssPick">' + others.map(function (p) {
+          return '<option value="' + esc(p.id) + '">' + esc(p.name || p.email) + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="row"><button id="ssAdd" class="btn primary wide">أضف للمادة</button></div>' : '') +
+      '<div class="row" style="margin-top:10px"><button id="ssClose" class="btn ghost wide">تم</button></div>'
+    );
+    el('ssClose').onclick = function () { closeSheet(); renderSubjects(); };
+    Array.prototype.forEach.call(document.querySelectorAll('#overlayBody [data-rm]'), function (b) {
+      b.onclick = async function () {
+        try {
+          await School.unassignLecturer(id, b.getAttribute('data-rm'));
+          toast('اتشال من المادة'); openSubjectStaff(id);
+        } catch (e) { toast('مش قادر: ' + (e.message || '')); }
+      };
+    });
+    var add = el('ssAdd');
+    if (add) add.onclick = async function () {
+      try {
+        await School.assignLecturer(id, el('ssPick').value);
+        toast('اتضاف للمادة'); openSubjectStaff(id);
+      } catch (e) { toast('مش قادر: ' + (e.message || '')); }
+    };
   }
 
   async function openSubject(id) {
@@ -287,7 +406,11 @@ var SchoolUI = (function () {
       var name = el('nsName').value.trim();
       if (!name) { toast('اكتب اسم المادة'); return; }
       try {
-        var s = await School.createSubject({ name: name, lecturer_id: el('nsLect').value || null });
+        var picked = el('nsLect').value || '';
+        var s = await School.createSubject({ name: name, lecturer_id: picked || null });
+        if (s && picked) {
+          try { await School.assignLecturer(s.id, picked); } catch (e) {}
+        }
         closeSheet();
         await renderSubjects();
         if (s) { state.term = currentTerm(); openSubject(s.id); }
@@ -321,7 +444,8 @@ var SchoolUI = (function () {
     }
     box.innerHTML = lecturers.map(function (r) {
       return '<div class="card">' +
-        '<div class="subjname">' + esc(r.name || r.email) + '</div>' +
+        '<div class="subjrow"><div class="subjname">' + esc(r.name || r.email) + '</div>' +
+        '<button class="btn ghost" data-prof="' + esc(r.id) + '">الملف</button></div>' +
         '<div class="muted small" dir="ltr" style="text-align:right">' + esc(r.email) + '</div>' +
         '<div class="permlist">' + PERMS.map(function (pm) {
           var on = !!r['perm_' + pm.key];
@@ -329,6 +453,9 @@ var SchoolUI = (function () {
             '<input type="checkbox" class="permsw" data-id="' + esc(r.id) + '" data-perm="' + esc(pm.key) + '"' + (on ? ' checked' : '') + '></label>';
         }).join('') + '</div></div>';
     }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('[data-prof]'), function (b) {
+      b.onclick = function () { openLecturerProfile(b.getAttribute('data-prof')); };
+    });
     Array.prototype.forEach.call(box.querySelectorAll('.permsw'), function (sw) {
       sw.onchange = async function () {
         var id = sw.getAttribute('data-id');
@@ -346,6 +473,112 @@ var SchoolUI = (function () {
         }
       };
     });
+  }
+
+  /* ---------------- one lecturer's profile (admin) ---------------- */
+  function cairoDate(iso) {
+    if (!iso) return '—';
+    try {
+      return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+        timeZone: 'Africa/Cairo', day: '2-digit', month: 'long', year: 'numeric'
+      }).format(new Date(iso));
+    } catch (e) { return String(iso).slice(0, 10); }
+  }
+
+  async function openLecturerProfile(id) {
+    var r = staffById(id);
+    if (!r) { try { await School.loadStaff(); r = staffById(id); } catch (e) {} }
+    if (!r) { toast('مش لاقي المحاضر'); return; }
+    var created = cairoDate(r.created_at);
+    openSheet(
+      '<h3>ملف المحاضر</h3>' +
+      '<label>الاسم</label><input id="lpName" value="' + esc(r.name || '') + '">' +
+      '<label>البريد الإلكتروني</label>' +
+      '<input dir="ltr" value="' + esc(r.email) + '" readonly style="background:#f4efe6">' +
+      '<label>الدور</label>' +
+      '<select id="lpRole">' +
+        '<option value="lecturer"' + (r.role === 'admin' ? '' : ' selected') + '>محاضر</option>' +
+        '<option value="admin"' + (r.role === 'admin' ? ' selected' : '') + '>مسؤول المركز</option>' +
+      '</select>' +
+      '<div class="muted small" style="margin-top:10px">اتعمل الحساب: ' + esc(created) + '</div>' +
+      '<div class="cardtitle" style="margin-top:14px">الصلاحيات</div>' +
+      '<div class="permlist">' + PERMS.map(function (pm) {
+        var on = !!r['perm_' + pm.key];
+        return '<label class="permrow"><span><b>' + esc(pm.label) + '</b>' +
+          '<span class="muted small">' + esc(pm.hint) + '</span></span>' +
+          '<input type="checkbox" id="lp_' + pm.key + '"' + (on ? ' checked' : '') + '></label>';
+      }).join('') + '</div>' +
+      '<div class="row" style="margin-top:12px"><button id="lpSave" class="btn primary wide">حفظ التعديلات</button></div>' +
+      '<div class="row"><button id="lpPass" class="btn gold wide">باسورد جديد</button></div>' +
+      '<div class="row"><button id="lpDel" class="btn danger wide">مسح المحاضر</button></div>' +
+      '<div class="row"><button id="lpClose" class="btn ghost wide">إغلاق</button></div>'
+    );
+    el('lpClose').onclick = closeSheet;
+    el('lpSave').onclick = async function () {
+      var name = el('lpName').value.trim();
+      if (!name) { toast('اكتب الاسم'); return; }
+      var btn = el('lpSave');
+      btn.disabled = true;
+      try {
+        await School.saveLecturer(id, {
+          name: name,
+          role: el('lpRole').value,
+          attendance: el('lp_attendance').checked,
+          marks: el('lp_marks').checked,
+          students: el('lp_students').checked
+        });
+        await School.load();
+        closeSheet(); toast('اتحفظ'); renderStaff();
+      } catch (e) {
+        var m = e.message || '';
+        if (/demote/i.test(m)) m = 'مش ممكن تشيل صلاحية المسؤول عن نفسك';
+        toast('مش قادر: ' + m);
+        btn.disabled = false;
+      }
+    };
+    el('lpPass').onclick = async function () {
+      var pw = suggestPassword();
+      var btn = el('lpPass');
+      btn.disabled = true;
+      try {
+        await School.setLecturerPassword(id, pw);
+        openSheet(
+          '<h3>باسورد جديد ✓</h3>' +
+          '<p>باسورد <b>' + esc(r.name || r.email) + '</b> الجديد:</p>' +
+          '<p dir="ltr" style="text-align:center;font-weight:700;font-size:20px;letter-spacing:1px">' + esc(pw) + '</p>' +
+          '<p class="muted small">دي المرة الوحيدة اللي هتشوف فيها الباسورد — انسخه وابعته للمحاضر. لو ضاع، اعمل واحد جديد من هنا تاني.</p>' +
+          '<div class="row"><button id="lpCopy" class="btn gold wide">انسخ الباسورد</button></div>' +
+          '<div class="row"><button id="lpDone" class="btn ghost wide">تم</button></div>'
+        );
+        el('lpCopy').onclick = function () {
+          try { navigator.clipboard.writeText(pw); toast('اتنسخ'); } catch (e) { toast('انسخه بإيدك'); }
+        };
+        el('lpDone').onclick = function () { closeSheet(); renderStaff(); };
+      } catch (e) {
+        toast('مش قادر: ' + (e.message || ''));
+        btn.disabled = false;
+      }
+    };
+    el('lpDel').onclick = function () {
+      openSheet(
+        '<h3>مسح المحاضر</h3>' +
+        '<p>هيتشال حساب <b>' + esc(r.name || r.email) + '</b> خلاص، وكل المواد اللي كان عليها هتفضل موجودة بس من غير محاضر. مش هينفع يرجع.</p>' +
+        '<div class="row"><button id="ldYes" class="btn danger wide">امسح الحساب</button></div>' +
+        '<div class="row"><button id="ldNo" class="btn ghost wide">إلغاء</button></div>'
+      );
+      el('ldNo').onclick = function () { openLecturerProfile(id); };
+      el('ldYes').onclick = async function () {
+        try {
+          await School.removeLecturer(id);
+          await School.load();
+          closeSheet(); toast('اتمسح'); renderStaff(); renderSubjects();
+        } catch (e) {
+          var m = e.message || '';
+          if (/yourself/i.test(m)) m = 'مش ممكن تمسح حسابك انت';
+          toast('مش قادر: ' + m);
+        }
+      };
+    };
   }
 
   /* ---------------- add a lecturer account (admin) ---------------- */

@@ -31,7 +31,7 @@ var School = (function () {
 
     async load() {
       var uid = Store.Auth.userId();
-      var cols = 'id,email,name,role,perm_attendance,perm_marks,perm_students';
+      var cols = 'id,email,name,role,perm_attendance,perm_marks,perm_students,created_at';
       var rows = await rest('staff?select=' + cols + '&id=eq.' + q(uid));
       S.me = (rows && rows[0]) || { id: uid, role: 'lecturer', email: Store.Auth.email() };
       S.role = S.me.role === 'admin' ? 'admin' : 'lecturer';
@@ -54,7 +54,7 @@ var School = (function () {
     },
 
     async loadStaff() {
-      var cols = 'id,email,name,role,perm_attendance,perm_marks,perm_students';
+      var cols = 'id,email,name,role,perm_attendance,perm_marks,perm_students,created_at';
       S.staff = await rest('staff?select=' + cols + '&order=role.asc,email.asc');
       return S.staff;
     },
@@ -77,6 +77,58 @@ var School = (function () {
         body: [{ name: o.name, lecturer_id: o.lecturer_id || null }]
       });
       return rows && rows[0];
+    },
+
+    /* any database function (they enforce the rules themselves) */
+    async rpc(name, args) {
+      var a = Store.Sync.adapter();
+      if (!a) throw new Error('مفيش قاعدة بيانات');
+      return await a.rest('rpc/' + name, { method: 'POST', body: args || {} });
+    },
+
+    async renameSubject(id, name) {
+      await S.rpc('update_subject', { p_id: id, p_name: name });
+    },
+
+    async removeSubject(id) {
+      await S.rpc('delete_subject', { p_id: id });
+    },
+
+    /* ---------- lecturers <-> subjects (many to many) ---------- */
+    async loadAssignments() {
+      return await rest('subject_lecturers?select=subject_id,lecturer_id');
+    },
+
+    async assignLecturer(subjectId, lecturerId) {
+      await rest('subject_lecturers?on_conflict=subject_id,lecturer_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+        body: [{ subject_id: subjectId, lecturer_id: lecturerId }]
+      });
+    },
+
+    async unassignLecturer(subjectId, lecturerId) {
+      await rest('subject_lecturers?subject_id=eq.' + q(subjectId) + '&lecturer_id=eq.' + q(lecturerId), { method: 'DELETE' });
+    },
+
+    /* ---------- lecturer accounts (admin) ---------- */
+    async saveLecturer(id, o) {
+      await S.rpc('update_lecturer', {
+        p_id: id, p_name: o.name, p_role: o.role || 'lecturer',
+        p_attendance: !!o.attendance, p_marks: !!o.marks, p_students: !!o.students
+      });
+    },
+
+    async removeLecturer(id) {
+      await S.rpc('delete_lecturer', { p_id: id });
+    },
+
+    async setLecturerPassword(id, password) {
+      await S.rpc('set_lecturer_password', { p_id: id, p_password: password });
+    },
+
+    async mySubjects() {
+      return await S.rpc('my_subjects', {});
     },
 
     async updateSubject(id, patch) {
