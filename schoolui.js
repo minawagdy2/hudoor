@@ -291,6 +291,60 @@ var SchoolUI = (function () {
     };
   }
 
+  /* ---------------- add a lecturer account (admin) ---------------- */
+  function suggestPassword() {
+    var abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    var out = '', buf = new Uint8Array(12);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+    else for (var i = 0; i < 12; i++) buf[i] = Math.floor(Math.random() * 256);
+    for (var j = 0; j < buf.length; j++) out += abc[buf[j] % abc.length];
+    return out;
+  }
+
+  function openNewLecturer() {
+    if (!School.isAdmin()) return;
+    var pw = suggestPassword();
+    openSheet(
+      '<h3>حساب محاضر جديد</h3>' +
+      '<label>الاسم</label><input id="nlName" placeholder="مثال: ميصائيل ميخائيل">' +
+      '<label>البريد الإلكتروني</label><input id="nlEmail" dir="ltr" placeholder="name@hudoor.center">' +
+      '<label>كلمة السر (هتدّيها للمحاضر)</label><input id="nlPass" dir="ltr" value="' + esc(pw) + '">' +
+      '<div class="row" style="margin-top:12px"><button id="nlSave" class="btn primary wide">إنشاء الحساب</button></div>' +
+      '<p class="muted small">المحاضر بيدخل بالإيميل وكلمة السر دي مرة واحدة على موبايله، وبعدها بيفضل داخل.</p>'
+    );
+    el('nlSave').onclick = async function () {
+      var name = el('nlName').value.trim();
+      var email = el('nlEmail').value.trim().toLowerCase();
+      var pass = el('nlPass').value;
+      if (!name) { toast('اكتب اسم المحاضر'); return; }
+      if (email.indexOf('@') < 0) { toast('اكتب إيميل صح'); return; }
+      if (pass.length < 8) { toast('كلمة السر 8 حروف على الأقل'); return; }
+      var btn = el('nlSave');
+      btn.disabled = true;
+      btn.textContent = 'بيعمل…';
+      try {
+        var a = Store.Sync.adapter();
+        await a.rest('rpc/create_lecturer', { method: 'POST', body: { p_email: email, p_password: pass, p_name: name } });
+        await School.load();
+        openSheet(
+          '<h3>اتعمل ✓</h3>' +
+          '<p>المحاضر: <b>' + esc(name) + '</b></p>' +
+          '<p dir="ltr" style="text-align:center">' + esc(email) + '</p>' +
+          '<p dir="ltr" style="text-align:center;font-weight:700">' + esc(pass) + '</p>' +
+          '<p class="muted small">ابعتله الاتنين دول. يقدر يغيّر كلمة السر بعدين من إعدادات حسابه في قاعدة البيانات.</p>'
+        );
+        renderSubjects();
+      } catch (e) {
+        var msg = e.message || '';
+        if (/email exists/i.test(msg)) msg = 'الإيميل ده متسجل قبل كده';
+        else if (/not allowed/i.test(msg)) msg = 'مسموح للمسؤول بس';
+        toast('مش قادر: ' + msg);
+        btn.disabled = false;
+        btn.textContent = 'إنشاء الحساب';
+      }
+    };
+  }
+
   /* ---------------- final result (admin) ---------------- */
   async function renderFinal() {
     var box = el('finalWrap');
@@ -351,6 +405,7 @@ var SchoolUI = (function () {
     openSubject: openSubject,
     openSettings: openSettings,
     openNewSubject: openNewSubject,
+    openNewLecturer: openNewLecturer,
     renderFinal: renderFinal,
     currentTerm: currentTerm
   };

@@ -757,6 +757,8 @@ function wireSchool() {
   if (back) back.onclick = function () { go('subjects'); };
   var ns = el('newSubjectBtn');
   if (ns) ns.onclick = function () { SchoolUI.openNewSubject(); };
+  var nl = el('newLecturerBtn');
+  if (nl) nl.onclick = function () { SchoolUI.openNewLecturer(); };
   var st = el('gradesSettingsBtn');
   if (st) st.onclick = function () { SchoolUI.openSettings(); };
   var fl = el('finalLoad');
