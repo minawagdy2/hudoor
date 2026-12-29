@@ -534,7 +534,14 @@ var Store = (function () {
         students.push({ id: srv.id, code: normCode(srv.code), name: srv.name, active: srv.active !== false });
       }
     });
-    // local-only students (added offline, not pushed yet) are simply kept
+    // local-only students (added offline, not pushed yet) are simply kept,
+    // but two rows must never share an id
+    var seenIds = {};
+    students = students.filter(function (s) {
+      if (seenIds[s.id]) return false;
+      seenIds[s.id] = 1;
+      return true;
+    });
     saveStudents();
   }
 
@@ -610,25 +617,41 @@ var Store = (function () {
 
     /* A student that exists on this phone but not on the server would make
        every attendance write for them fail the foreign key. Put the roster
-       back first, keeping the same ids so local history stays attached. */
+       back first, keeping the same ids so local history stays attached.
+       One at a time: a bad row must not take the whole batch down with it. */
     async ensureStudents() {
       var a = adapter();
       if (!a || !a.upsertStudents) return 0;
-      var missing = students.filter(function (s) { return !serverSeen[s.id]; });
-      if (!missing.length) return 0;
-      var done = 0;
-      for (var i = 0; i < missing.length; i += 50) {
-        var chunk = missing.slice(i, i + 50);
+      var seen = {}, todo = [];
+      students.forEach(function (s) {
+        if (serverSeen[s.id] || seen[s.id]) return;
+        seen[s.id] = 1;
+        todo.push(s);
+      });
+      var done = 0, lastErr = '';
+      for (var i = 0; i < todo.length; i++) {
+        var st = todo[i];
         try {
-          var res = await a.upsertStudents(chunk);
-          (res.rows || []).forEach(function (r) { serverSeen[r.id] = 1; done++; });
+          await a.upsertStudents([{ id: st.id, code: st.code, name: st.name, active: st.active !== false }]);
+          serverSeen[st.id] = 1;
+          done++;
         } catch (e) {
-          cfg.lastError = e.message || String(e);
-          saveCfg();
-          break;
+          lastErr = e.message || String(e);
+          // the code already exists on the server under another id: adopt that row
+          if (e && e.code === '23505') {
+            try {
+              var rows = await a.rest('students?select=id,code&code=eq.' + encodeURIComponent(st.code));
+              if (rows && rows.length) {
+                remapId(st.id, rows[0].id);
+                serverSeen[rows[0].id] = 1;
+                done++;
+              }
+            } catch (e2) { lastErr = e2.message || lastErr; }
+          }
         }
       }
       if (done) saveStudents();
+      if (lastErr) { cfg.lastError = lastErr; saveCfg(); }
       return done;
     },
 
