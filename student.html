@@ -168,10 +168,10 @@
 </main>
 
 <script src="vendor/jsQR.js"></script>
-<script src="config.js?v=51"></script>
+<script src="config.js?v=52"></script>
 <script>
 (function () {
-  var ATTN_MAX = 100;   // attendance counts as one more subject out of 100
+  var ATTN_MAX = 100;   // fallback only: the centre sets this, the database sends it
   var cfg = window.APP_CONFIG || window.HUDOOR_CONFIG || {};
   var url = String(cfg.supabaseUrl || cfg.sbUrl || '').replace(/\/+$/, '');
   var key = cfg.supabaseKey || cfg.sbKey || '';
@@ -303,16 +303,18 @@
     el('rows').innerHTML = rowsHtml;
 
     var a = data.attendance || { present: 0, days: 0 };
+    var attMax = Number(a.max);
+    if (!isFinite(attMax) || attMax < 0) attMax = ATTN_MAX;
     var pct = a.days ? Math.round((a.present / a.days) * 100) : 0;
-    var attPoints = a.days ? r1((a.present / a.days) * ATTN_MAX) : 0;
+    var attPoints = a.days ? r1((a.present / a.days) * attMax) : 0;
     el('attLine').textContent = a.days
-      ? a.present + ' من ' + a.days + ' يوم (' + pct + '٪) — ' + attPoints + ' من ' + ATTN_MAX
+      ? a.present + ' من ' + a.days + ' يوم (' + pct + '٪) — ' + attPoints + ' من ' + attMax
       : 'مفيش أيام مسجلة لسه';
 
     var grand = any ? r1(sumTotal + attPoints) : null;
     el('grandVal').textContent = grand === null ? '—' : grand;
     el('grandNote').textContent = any
-      ? 'المجموع = درجات المواد (' + r1(sumTotal) + ' من ' + sumMax + ') + الحضور (' + attPoints + ' من ' + ATTN_MAX + ')'
+      ? 'المجموع = درجات المواد (' + r1(sumTotal) + ' من ' + sumMax + ') + الحضور (' + attPoints + ' من ' + attMax + ')'
       : 'لسه مفيش درجات متسجلة في المواد.';
     el('foot').textContent = 'النتيجة دي صادرة من برنامج إدارة مركز البابا اثناسيوس. لو في حاجة مش واضحة كلّم مسؤول المركز.';
     var d = new Date();

@@ -86,6 +86,21 @@ var School = (function () {
       return await a.rest('rpc/' + name, { method: 'POST', body: args || {} });
     },
 
+    /* how many marks attendance is worth, set by the admin */
+    async attendanceMax() {
+      try {
+        var rows = await rest('app_settings?select=key,value&key=eq.attendance_max');
+        var v = rows && rows[0] ? Number(rows[0].value) : NaN;
+        return isFinite(v) && v >= 0 ? v : 100;
+      } catch (e) { return 100; }
+    },
+
+    async setAttendanceMax(n) {
+      var v = Number(n);
+      if (!isFinite(v) || v < 0 || v > 1000) throw new Error('اكتب رقم من 0 لـ 1000');
+      return await S.rpc('set_attendance_max', { p_max: Math.round(v) });
+    },
+
     async renameSubject(id, name) {
       await S.rpc('update_subject', { p_id: id, p_name: name });
     },

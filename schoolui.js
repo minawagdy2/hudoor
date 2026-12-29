@@ -701,12 +701,15 @@ var SchoolUI = (function () {
       var totalDays = Object.keys(allDays).length;
       var sumMax = 0;
       active.forEach(function (sid) { sumMax += Number(settingsBySubject[sid].max_score) || 0; });
+      // how many marks attendance is worth, set by the admin from this screen
+      var attMax = 100;
+      try { attMax = await School.attendanceMax(); } catch (e) { attMax = 100; }
 
       var head = '<tr><th class="stname">الطالب</th>' + active.map(function (sid) {
         var s = subs.filter(function (x) { return x.id === sid; })[0];
         return '<th>' + esc(s ? s.name : '') + '<div class="thsub">من ' + esc(settingsBySubject[sid].max_score) + '</div></th>';
-      }).join('') + '<th>الحضور<div class="thsub">من 100</div></th>' +
-      '<th>المجموع<div class="thsub">من ' + (sumMax + 100) + '</div></th></tr>';
+      }).join('') + '<th>الحضور<div class="thsub">من ' + attMax + '</div></th>' +
+      '<th>المجموع<div class="thsub">من ' + (sumMax + attMax) + '</div></th></tr>';
 
       var body = students.map(function (st) {
         var sum = 0, any = false, cells = '';
@@ -720,7 +723,7 @@ var SchoolUI = (function () {
         });
         // attendance sits on its own, out of 100, and is added to the subjects at the end
         var presentDays = Object.keys((att[st.id] || {})).length;
-        var attPts = totalDays ? Math.round((presentDays / totalDays) * 1000) / 10 : 0;
+        var attPts = totalDays ? Math.round((presentDays / totalDays) * attMax * 10) / 10 : 0;
         var grand = any ? Math.round((sum + attPts) * 10) / 10 : null;
         return '<tr><td class="stname"><div class="nm">' + esc(st.name) + '</div><div class="muted small">' + esc(st.code) + '</div></td>' +
           cells +
@@ -728,9 +731,29 @@ var SchoolUI = (function () {
           '<td class="gtotal">' + (grand === null ? '—' : grand) + '</td></tr>';
       }).join('');
 
-      box.innerHTML = '<div class="gtablewrap"><table class="gtable"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
-        '<p class="muted small">المجموع = درجات المواد + الحضور. الحضور في عمود لوحده من 100، وبيتحسب على نسبة أيام الحضور من أيام المركز (' +
+      box.innerHTML = '<div class="row" style="margin-bottom:8px">' +
+          '<button id="attMaxBtn" class="btn ghost">الحضور من ' + attMax + ' درجة · تغيير</button></div>' +
+        '<div id="attMaxEdit" class="hidden card" style="margin:0 0 10px">' +
+          '<label>الحضور بيتحسب من كام درجة؟</label>' +
+          '<div class="row"><input id="attMaxVal" type="number" inputmode="numeric" min="0" max="1000" value="' + attMax + '">' +
+          '<button id="attMaxSave" class="btn">احفظ</button></div>' +
+          '<p class="muted small">بيتطبق على جدول النتايج وصفحة الطالب في نفس اللحظة.</p>' +
+        '</div>' +
+        '<div class="gtablewrap"><table class="gtable"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+        '<p class="muted small">المجموع = درجات المواد + الحضور. الحضور في عمود لوحده من ' + attMax + '، وبيتحسب على نسبة أيام الحضور من أيام المركز (' +
         (totalDays ? totalDays + ' يوم مسجل' : 'مفيش أيام مسجلة') + ')، وبيتضاف على مجموع المواد في الآخر.</p>';
+
+      var amBtn = document.getElementById('attMaxBtn');
+      var amEdit = document.getElementById('attMaxEdit');
+      if (amBtn) amBtn.onclick = function () { amEdit.classList.toggle('hidden'); };
+      var amSave = document.getElementById('attMaxSave');
+      if (amSave) amSave.onclick = async function () {
+        var n = Number(document.getElementById('attMaxVal').value);
+        try {
+          await School.setAttendanceMax(n);
+          renderFinal();
+        } catch (e) { alert(e.message || 'مش قادر أحفظ'); }
+      };
     } catch (e) {
       box.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>';
     }
