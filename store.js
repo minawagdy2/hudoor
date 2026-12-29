@@ -244,11 +244,10 @@ var Store = (function () {
     rest: async function (path, opts) {
       opts = opts || {};
       var base = cfg.sbUrl.replace(/\/+$/, '');
-      var headers = Object.assign({
-        'apikey': cfg.sbKey,
-        'Authorization': 'Bearer ' + cfg.sbKey,
-        'Content-Type': 'application/json'
-      }, opts.headers || {});
+      var headers = Object.assign({ 'apikey': cfg.sbKey }, opts.headers || {});
+      // legacy anon JWT keys also go in Authorization; publishable keys do not
+      if (cfg.sbKey.indexOf('eyJ') === 0) headers['Authorization'] = 'Bearer ' + cfg.sbKey;
+      if (opts.body) headers['Content-Type'] = 'application/json';
       var res = await fetch(base + '/rest/v1/' + path, {
         method: opts.method || 'GET',
         headers: headers,
