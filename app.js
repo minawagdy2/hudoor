@@ -100,6 +100,11 @@ function renderTop() {
 }
 function renderBanner() {
   var b = el('banner');
+  // a lecturer never records attendance, so the upload line is not theirs to see
+  if (typeof School !== 'undefined' && School.role === 'lecturer') {
+    b.classList.add('hidden');
+    return;
+  }
   var remote = Store.remoteReady();
   var pending = Store.queue.length;
   b.classList.remove('hidden');

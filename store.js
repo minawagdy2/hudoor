@@ -425,7 +425,7 @@ var Store = (function () {
         if (res.status === 401 || res.status === 403) msg = 'محتاج تسجيل دخول من جديد - اقفل التطبيق وافتحه وسجل دخول';
         else if (errCode === '23503') msg = 'الطالب مش متسجل في قاعدة البيانات';
         else if (errCode === '23505') msg = 'مسجل قبل كده';
-        else if (errCode === '42501') msg = 'محتاج تسجيل دخول من جديد - اقفل التطبيق وافتحه وسجل دخول';
+        else if (errCode === '42501') msg = 'مش مسموح لك بالإجراء ده';
         else if (res.status >= 500) msg = 'الخادم مش بيرد دلوقتي';
         var err = new Error(msg);
         err.status = res.status;
