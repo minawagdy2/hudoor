@@ -1,4 +1,4 @@
-const CACHE = 'hudoor-v29';
+const CACHE = 'hudoor-v30';
 const ASSETS = [
   './', './index.html', './app.css', './app.js', './template.js',
   './vendor/jsQR.js', './vendor/qrcode.js',

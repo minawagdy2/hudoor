@@ -34,9 +34,9 @@ var CardTemplate = (function () {
     cardW: 92.08,         // mm — the card's true size
     cardH: 56.88,         // mm
     perRow: 2,
-    name: { right: 81.2, y: 50.0, w: 41.5, size: 5.9, min: 3.4, color: '#7d4f38', align: 'right' },
-    qr: { x: 23.2, y: 59.5, size: 26.4 },
-    code: { show: true, right: 81.2, y: 67.9, size: 4.6, color: '#7d4f38', align: 'right' }
+    name: { right: 18.5, y: 50.0, w: 41.5, size: 5.9, min: 3.4, color: '#7d4f38', align: 'right' },
+    qr: { x: 23.2, y: 59.5, size: 24.5 },
+    code: { show: true, right: 18.5, y: 67.9, size: 4.6, color: '#7d4f38', align: 'right' }
   };
 
   var DEFAULTS = JSON.parse(JSON.stringify(DESIGN));
@@ -181,19 +181,20 @@ var CardTemplate = (function () {
 
   /* ---------- the centre's card: fixed design, name right of the label ---------- */
   function designHTML(st, t, w) {
-    var qrSize = (w * (t.qr.size || 26.4) / 100).toFixed(2);
+    var qrSize = (w * (t.qr.size || 24.5) / 100).toFixed(2);
     var boxW = w * (t.name.w || 41.5) / 100;
     var fit = fitName(st.name, boxW, w * (t.name.size || 5.9) / 100, w * (t.name.min || 3.4) / 100);
     var fs = fit.size.toFixed(2);
     var txt = fit.lines === 2 ? (fit.a + '<br>' + fit.b) : esc(st.name);
     var out = '<img class="tbg" src="' + t.image + '" alt="">';
-    out += '<div class="tname rtl" style="right:' + (t.name.right || 81.2) + '%;top:' + (t.name.y || 50) + '%;width:' +
+    var topY = fit.lines === 2 ? ((t.name.y || 50) - 5.6) : (t.name.y || 50);
+    out += '<div class="tname rtl" style="right:' + (t.name.right || 18.5) + '%;top:' + topY + '%;width:' +
       (t.name.w || 41.5) + '%;font-size:' + fs + 'mm;line-height:' + (fit.lines === 2 ? 1.05 : 1.1) + ';color:' +
       (t.name.color || '#7d4f38') + '">' + txt + '</div>';
     out += '<div class="tqr" style="' + pos(t.qr.x, t.qr.y) + ';width:' + qrSize + 'mm;height:' + qrSize +
       'mm;padding:0;background:transparent">' + qrSVG(st.code) + '</div>';
     if (t.code && t.code.show !== false) {
-      out += '<div class="tcode rtl" style="right:' + (t.code.right || 81.2) + '%;top:' + (t.code.y || 67.9) +
+      out += '<div class="tcode rtl" style="right:' + (t.code.right || 18.5) + '%;top:' + (t.code.y || 67.9) +
         '%;font-size:' + (w * (t.code.size || 4.6) / 100).toFixed(2) + 'mm;color:' + (t.code.color || '#7d4f38') +
         '">' + esc(st.code) + '</div>';
     }
