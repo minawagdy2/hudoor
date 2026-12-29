@@ -394,6 +394,7 @@ var Store = (function () {
         }
       } finally {
         Sync.busy = false;
+        try { if (window.__hudoorSyncDone) window.__hudoorSyncDone(); } catch (e) {}
       }
     },
 

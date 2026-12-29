@@ -637,6 +637,8 @@ function init() {
   window.addEventListener('online', function () { Store.Sync.flush(); renderBanner(); });
   window.addEventListener('offline', function () { toast('مفيش نت — التسجيل شغال ومحفوظ'); });
 
+  window.__hudoorSyncDone = function () { renderBanner(); renderCounter(); };
+
   // auto pull on open
   if (Store.remoteReady()) {
     Store.Sync.flush().then(function () { return Store.Sync.pull(); }).then(function () {
