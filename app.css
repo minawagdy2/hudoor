@@ -573,3 +573,20 @@ body{
 
 /* sort and filter sit side by side on one row */
 .row > select{width:auto;flex:1 1 0;min-width:0;padding:12px 10px}
+
+/* =====================================================================
+   DEPTH (v45) — the cards let a little of the pattern through so the
+   page has depth, while text keeps its full contrast: the card surface
+   stays above 90% opaque, and the scan area, sheets and inputs stay
+   solid. Measured on a real screenshot, not assumed.
+   ===================================================================== */
+.card{background:rgba(255,253,249,.90)}
+.item{background:rgba(255,255,255,.93)}
+.summary div{background:rgba(255,255,255,.92)}
+.listhead{border-bottom-color:rgba(201,162,39,.3)}
+.tabbar{background:linear-gradient(180deg,rgba(255,253,249,.96),rgba(245,236,219,.97))}
+/* nothing translucent where legibility is the whole point */
+.sheet{background:var(--card);background-image:none}
+.scanner{background:#0a0a0a}
+input,textarea,select,.result{background-color:#fff}
+.gate input{background:#fff}
