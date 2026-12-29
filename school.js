@@ -86,6 +86,43 @@ var School = (function () {
       return await a.rest('rpc/' + name, { method: 'POST', body: args || {} });
     },
 
+    /* ---- terms: a year holds الترم الأول and الترم الثاني ---- */
+    _activeTerm: null,
+
+    async loadActiveTerm() {
+      try { S._activeTerm = await S.rpc('active_term', {}); } catch (e) { S._activeTerm = null; }
+      if (S._activeTerm && !S._activeTerm.key) S._activeTerm = null;
+      return S._activeTerm;
+    },
+
+    activeTerm() { return S._activeTerm; },
+    activeTermKey() { return (S._activeTerm && S._activeTerm.key) || ''; },
+
+    async allTerms() {
+      return await rest('terms?select=id,key,academic_year,seq,label,status&order=academic_year.desc,seq.desc');
+    },
+
+    async termsOfYear(year) {
+      return await S.rpc('terms_of_year', { p_year: year });
+    },
+
+    async closeTerm(id) { return await S.rpc('close_term', { p_id: id }); },
+
+    async startNextTerm() {
+      var t = await S.rpc('start_next_term', {});
+      await S.loadActiveTerm();
+      return t;
+    },
+
+    /* every subject's settings, every term — for the yearly result */
+    async allSubjectTerms() {
+      return await rest('subject_terms?select=id,subject_id,term,max_score,components,attendance_weight');
+    },
+
+    async allGrades() {
+      return await rest('grades?select=student_id,subject_id,component,score,term&limit=50000');
+    },
+
     /* how many marks attendance is worth, set by the admin */
     async attendanceMax() {
       try {

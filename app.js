@@ -90,7 +90,7 @@ function go(name) {
   if (name === 'scan') { renderCounter(); renderBanner(); }
   if (name === 'subjects') { SchoolUI.renderSubjects(); }
   if (name === 'grades') { SchoolUI.renderGrades(); }
-  if (name === 'final') { SchoolUI.renderFinal(); }
+  if (name === 'final') { SchoolUI.renderTermCard(); SchoolUI.renderFinal(); }
   if (name === 'staff') { SchoolUI.renderStaff(); }
   window.scrollTo({ top: 0 });
 }
@@ -915,6 +915,8 @@ function wireSchool() {
   if (st) st.onclick = function () { SchoolUI.openSettings(); };
   var fl = el('finalLoad');
   if (fl) fl.onclick = function () { SchoolUI.renderFinal(); };
+  var yb = el('yearBtn');
+  if (yb) yb.onclick = function () { SchoolUI.renderYear(); };
   var ft = el('finalTerm');
   if (ft && !ft.value) ft.value = SchoolUI.currentTerm();
 }
@@ -933,7 +935,7 @@ async function init() {
   hideGate();
   if (appInited) { renderBanner(); renderCounter(); return; }
   appInited = true;
-  try { await School.load(); } catch (e) { School.role = 'lecturer'; }
+  try { await School.load(); await School.loadActiveTerm(); } catch (e) { School.role = 'lecturer'; }
   applyRole();
   renderTop();
   renderBanner();

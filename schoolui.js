@@ -8,6 +8,8 @@ var SchoolUI = (function () {
   var state = { subjectId: null, term: '', terms: [], students: [], grades: {}, settings: null, dirty: {}, assign: {} };
 
   function currentTerm() {
+    // the open term's key, straight from the database; the year string is only a fallback
+    if (window.School && School.activeTermKey && School.activeTermKey()) return School.activeTermKey();
     var now = new Date();
     var y = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric' }).format(now));
     var m = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', month: '2-digit' }).format(now));
@@ -674,7 +676,8 @@ var SchoolUI = (function () {
     box.innerHTML = '<p class="muted small">بيحمّل…</p>';
     try {
       await School.loadSubjects();
-      var term = el('finalTerm').value.trim() || currentTerm();
+      await fillTermSelect();
+      var term = el('finalTerm').value || currentTerm();
       el('finalTerm').value = term;
       var subs = School.subjects;
       var students = Store.activeStudents().slice().sort(function (a, b) {
@@ -759,6 +762,159 @@ var SchoolUI = (function () {
     }
   }
 
+  /* ---- term lifecycle ---- */
+  async function fillTermSelect() {
+    var sel = el('finalTerm');
+    if (!sel) return;
+    var terms = [];
+    try { terms = await School.allTerms(); } catch (e) { terms = []; }
+    if (!terms.length) {
+      sel.innerHTML = '<option value="' + esc(currentTerm()) + '">' + esc(currentTerm()) + '</option>';
+      return;
+    }
+    var keep = sel.value;
+    sel.innerHTML = terms.map(function (t) {
+      return '<option value="' + esc(t.key) + '">' + esc(t.label + ' · ' + t.academic_year) +
+        (t.status === 'closed' ? ' (مقفول)' : '') + '</option>';
+    }).join('');
+    if (keep) sel.value = keep;
+    if (!sel.value && terms[0]) sel.value = terms[0].key;
+  }
+
+  async function renderTermCard() {
+    var box = el('termActions'), state = el('termState');
+    if (!box || !state) return;
+    state.textContent = 'بيحمّل…';
+    box.innerHTML = '';
+    try {
+      var t = await School.loadActiveTerm();
+      if (t && t.key) {
+        state.textContent = t.label + ' · ' + t.academic_year + ' — مفتوح';
+        if (School.isAdmin()) {
+          box.innerHTML = '<button id="closeTermBtn" class="btn ghost">اقفل الترم وابدأ اللي بعده</button>';
+          el('closeTermBtn').onclick = async function () {
+            if (!confirm('هيتقفل ' + t.label + ' · ' + t.academic_year + ' ويتفتح اللي بعده بإعدادات المواد زي ما هي.\nدرجات الترم ده بتفضل زي ما هي. متأكد؟')) return;
+            try {
+              await School.closeTerm(t.id);
+              var nt = await School.startNextTerm();
+              toast('اتقفل ' + t.label + ' وبدأ ' + (nt && nt.label ? nt.label : 'ترم جديد'));
+              await renderTermCard();
+              await fillTermSelect();
+              await renderFinal();
+            } catch (e) { alert(e.message || 'مش قادر أقفل الترم'); }
+          };
+        }
+      } else {
+        state.textContent = 'مفيش ترم مفتوح';
+        if (School.isAdmin()) {
+          box.innerHTML = '<button id="startTermBtn" class="btn">ابدأ ترم جديد</button>';
+          el('startTermBtn').onclick = async function () {
+            try {
+              var nt = await School.startNextTerm();
+              toast('بدأ ' + (nt && nt.label ? nt.label + ' · ' + nt.year : 'ترم جديد'));
+              await renderTermCard();
+              await fillTermSelect();
+              await renderFinal();
+            } catch (e) { alert(e.message || 'مش قادر أبدأ ترم'); }
+          };
+        }
+      }
+    } catch (e) {
+      state.textContent = 'مش قادر أقرأ الترم';
+    }
+  }
+
+  /* ---- the yearly result: both terms of a year in one table ---- */
+  async function renderYear() {
+    var box = el('finalWrap');
+    box.innerHTML = '<p class="muted small">بيحمّل…</p>';
+    try {
+      await School.loadSubjects();
+      var active = School.activeTerm();
+      var year = active && active.year ? active.year : String(currentTerm()).split(' · ')[0];
+      var terms = await School.termsOfYear(year);
+      if (!terms || !terms.length) {
+        box.innerHTML = '<div class="card"><p class="muted">مفيش ترمات للسنة ' + esc(year) + '.</p></div>';
+        return;
+      }
+      var allST = await School.allSubjectTerms();
+      var allG = await School.allGrades();
+      var subs = School.subjects;
+      var students = Store.activeStudents().slice().sort(function (a, b) { return Store.compareStudents(a, b); });
+
+      var setByTerm = {}, marks = {};
+      terms.forEach(function (t) { setByTerm[t.key] = {}; marks[t.key] = {}; });
+      allST.forEach(function (r) { if (setByTerm[r.term]) setByTerm[r.term][r.subject_id] = r; });
+      allG.forEach(function (g) {
+        if (!marks[g.term]) return;
+        var bySub = marks[g.term][g.subject_id] || (marks[g.term][g.subject_id] = {});
+        var bySt = bySub[g.student_id] || (bySub[g.student_id] = {});
+        bySt[g.component] = g.score;
+      });
+
+      var activeSubs = subs.filter(function (s) {
+        return terms.some(function (t) { return setByTerm[t.key][s.id]; });
+      });
+      if (!activeSubs.length) {
+        box.innerHTML = '<div class="card"><p class="muted">مفيش مواد ليها إعدادات في السنة ' + esc(year) + '.</p></div>';
+        return;
+      }
+
+      var attMax = 100;
+      try { attMax = await School.attendanceMax(); } catch (e) { attMax = 100; }
+      var att = {};
+      try { att = await School.attendanceMap('2000-01-01', '2100-01-01'); } catch (e) { att = {}; }
+      var allDays = {};
+      Object.keys(att).forEach(function (sid) { Object.keys(att[sid] || {}).forEach(function (d) { allDays[d] = 1; }); });
+      var totalDays = Object.keys(allDays).length;
+
+      var sumYearMax = 0;
+      activeSubs.forEach(function (s) {
+        var m = 0;
+        terms.forEach(function (t) { var st = setByTerm[t.key][s.id]; if (st) m += Number(st.max_score) || 0; });
+        sumYearMax += m;
+      });
+
+      var h1 = '<tr><th class="stname" rowspan="2">الطالب</th>' +
+        activeSubs.map(function (s) {
+          return '<th colspan="' + terms.length + '">' + esc(s.name) + '</th>';
+        }).join('') +
+        '<th rowspan="2">الحضور<div class="thsub">من ' + attMax + '</div></th>' +
+        '<th rowspan="2">المجموع<div class="thsub">من ' + (sumYearMax + attMax) + '</div></th></tr>';
+      var h2 = '<tr>' + activeSubs.map(function () {
+        return terms.map(function (t) { return '<th>' + esc(t.label) + '</th>'; }).join('');
+      }).join('') + '</tr>';
+
+      var body = students.map(function (st) {
+        var yearSum = 0, any = false, cells = '';
+        activeSubs.forEach(function (s) {
+          terms.forEach(function (t) {
+            var set = setByTerm[t.key][s.id];
+            if (!set) { cells += '<td>—</td>'; return; }
+            var sc = (marks[t.key][s.id] || {})[st.id] || {};
+            var tot = School.total(set, sc, null);
+            cells += '<td>' + (tot ? tot.total : '—') + '</td>';
+            if (tot) { yearSum += Number(tot.total) || 0; any = true; }
+          });
+        });
+        var presentDays = Object.keys(att[st.id] || {}).length;
+        var attPts = totalDays ? Math.round((presentDays / totalDays) * attMax * 10) / 10 : 0;
+        var grand = any ? Math.round((yearSum + attPts) * 10) / 10 : null;
+        return '<tr><td class="stname"><div class="nm">' + esc(st.name) + '</div><div class="muted small">' + esc(st.code) + '</div></td>' +
+          cells +
+          '<td>' + (totalDays ? attPts + '<div class="muted small">' + presentDays + '/' + totalDays + '</div>' : '—') + '</td>' +
+          '<td class="gtotal">' + (grand === null ? '—' : grand) + '</td></tr>';
+      }).join('');
+
+      box.innerHTML = '<div class="gtablewrap"><table class="gtable"><thead>' + h1 + h2 + '</thead><tbody>' + body + '</tbody></table></div>' +
+        '<p class="muted small">نتيجة السنة ' + esc(year) + ' = ' + terms.map(function (t) { return esc(t.label); }).join(' + ') +
+        ' لكل مادة، والحضور في عمود لوحده من ' + attMax + ' على كل أيام المركز (' +
+        (totalDays ? totalDays + ' يوم مسجل' : 'مفيش أيام مسجلة') + ')، وبيتضاف على مجموع المواد في الآخر.</p>';
+    } catch (e) {
+      box.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>';
+    }
+  }
+
   return {
     renderSubjects: renderSubjects,
     renderGrades: renderGrades,
@@ -767,6 +923,8 @@ var SchoolUI = (function () {
     openNewSubject: openNewSubject,
     openNewLecturer: openNewLecturer,
     renderFinal: renderFinal,
+    renderYear: renderYear,
+    renderTermCard: renderTermCard,
     renderStaff: renderStaff,
     currentTerm: currentTerm
   };
