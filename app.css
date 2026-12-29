@@ -453,3 +453,9 @@ body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 .top .t{font-size:13.5px;line-height:1.35}
 .top .s{font-size:11px;margin-top:0}
 .top .d{font-size:10.5px;opacity:.75;margin-top:1px}
+
+/* scanner frame: explicit square, equal margins on all four sides */
+.frame{
+  inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:64%;height:auto;aspect-ratio:1/1;max-width:none;max-height:none;
+}
