@@ -385,20 +385,6 @@ var Store = (function () {
     pull: async function (days) { return await this.call('bootstrap', { days: days || 90 }); },
     mark: async function (item) { return await this.call('mark', { id: item.studentId, code: item.code, by: item.by, day: item.day }); },
     addStudents: async function (list) { return await this.call('addStudents', { students: list }); },
-    upsertStudents: async function (list) {
-      if (!list || !list.length) return { rows: [] };
-      var body = list.map(function (s) {
-        return { id: s.id, code: s.code, name: s.name, active: s.active !== false };
-      });
-      var rows = await this.rest('students?on_conflict=id', {
-        method: 'POST',
-        headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
-        body: body
-      });
-      return { rows: (rows || []).map(function (r) {
-        return { id: r.id, code: r.code, name: r.name, active: r.active !== false };
-      }) };
-    },
     setStudent: async function (s) { return await this.call('setStudent', s); },
     remove: async function (id, day) { return await this.call('unmark', { id: id, day: day }); }
   };
@@ -480,6 +466,20 @@ var Store = (function () {
         body: list.map(function (s) { return { code: s.code, name: s.name, active: true }; })
       });
       return { added: (rows || []).map(function (r) { return { id: r.id, code: r.code, name: r.name, active: r.active !== false }; }) };
+    },
+    upsertStudents: async function (list) {
+      if (!list || !list.length) return { rows: [] };
+      var body = list.map(function (s) {
+        return { id: s.id, code: s.code, name: s.name, active: s.active !== false };
+      });
+      var rows = await this.rest('students?on_conflict=id', {
+        method: 'POST',
+        headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+        body: body
+      });
+      return { rows: (rows || []).map(function (r) {
+        return { id: r.id, code: r.code, name: r.name, active: r.active !== false };
+      }) };
     },
     setStudent: async function (s) {
       var body = {};
