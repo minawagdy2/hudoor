@@ -132,6 +132,10 @@ var CardTemplate = (function () {
     });
   }
 
+  // the QR prints in the card's deep brown, not black: #4d2c17 on white
+  // keeps a ~12:1 contrast ratio, well past what a phone camera needs.
+  var QR_COLOR = '#4d2c17';
+
   function qrSVG(text) {
     try {
       var qr = qrcode(0, 'M');
@@ -227,6 +231,7 @@ var CardTemplate = (function () {
     '.cardbox .tname.rtl{transform:translateY(-50%);text-align:right;direction:rtl;white-space:normal;overflow:visible;max-height:none;font-family:"HudoorCard","Segoe UI","Noto Naskh Arabic",system-ui,sans-serif;font-weight:700}',
     '.cardbox .tqr{position:absolute;transform:translate(-50%,-50%);background:#fff;padding:1.2%;border-radius:2%}',
     '.cardbox .tqr svg{width:100%;height:100%;display:block}',
+    '.cardbox .tqr svg path{fill:' + QR_COLOR + '}',
     '.cardbox .tcode{position:absolute;transform:translate(-50%,-50%);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.1em;text-align:center}',
     '.cardbox .tcode.rtl{transform:translateY(-50%);text-align:right;font-family:"HudoorCard","Segoe UI",system-ui,sans-serif;font-weight:700;letter-spacing:0.04em;direction:ltr}'
   ].join('\n');

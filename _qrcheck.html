@@ -1,0 +1,33 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>qrcheck</title>
+<style>body{font:14px/1.6 monospace;padding:12px;direction:ltr;text-align:left}#out{white-space:pre-wrap}</style></head>
+<body><div id="out">running…</div>
+<script src="vendor/jsQR.js"></script>
+<script>
+(function(){
+  var files = ['_card1.png','_card3.png'];
+  var scales = [1, 0.7, 0.5];
+  var out = [];
+  function decode(img, scale, label){
+    var c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth*scale); c.height = Math.round(img.naturalHeight*scale);
+    var ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    var d = ctx.getImageData(0,0,c.width,c.height);
+    var r = null;
+    try { r = jsQR(d.data, d.width, d.height, {inversionAttempts:'dontInvert'}); } catch(e) { out.push(label+' ERROR '+e.message); return; }
+    out.push(label + ' @' + Math.round(scale*100) + '% (' + c.width + 'x' + c.height + ') -> ' + (r ? 'OK "' + r.data + '"' : 'FAIL'));
+  }
+  function next(i){
+    if (i >= files.length) { document.getElementById('out').textContent = out.join('\n'); document.title = 'done'; return; }
+    var img = new Image();
+    img.onload = function(){
+      scales.forEach(function(s){ decode(img, s, files[i]); });
+      next(i+1);
+    };
+    img.onerror = function(){ out.push(files[i] + ' LOAD ERROR'); next(i+1); };
+    img.src = files[i];
+  }
+  next(0);
+})();
+</script></body></html>

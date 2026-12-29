@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><title>pending</title></head>
+<body style="margin:0">
+<canvas id="c"></canvas>
+<script src="vendor/jsQR.js"></script>
+<script>
+(function(){
+  var src = new URLSearchParams(location.search).get('img');
+  var img = new Image();
+  img.onload = function(){
+    var c = document.getElementById('c');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    var ctx = c.getContext('2d');
+    ctx.drawImage(img,0,0);
+    var d = ctx.getImageData(0,0,c.width,c.height);
+    var r = null;
+    try { r = jsQR(d.data, d.width, d.height, { inversionAttempts: 'dontInvert' }); } catch(e) { document.title = 'ERROR ' + e.message; return; }
+    document.title = r ? ('DECODED:' + r.data) : 'FAIL:none';
+  };
+  img.onerror = function(){ document.title = 'ERROR:load'; };
+  img.src = src;
+})();
+</script>
+</body></html>
