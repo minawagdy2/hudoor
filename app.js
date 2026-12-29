@@ -537,7 +537,7 @@ var tpl = CardTemplate.load();
 function renderDesigner() {
   var editor = el('tplEditor');
   var state = el('tplState');
-  if (tpl.mode !== 'image' || !tpl.image) {
+  if (!(tpl.mode === 'image' || tpl.mode === 'design') || !tpl.image) {
     editor.classList.add('hidden');
     state.textContent = 'التصميم الافتراضي (دهبي وبني). تقدر ترفع تصميم كارت من عندك ويتركب عليه الاسم والـQR.';
     return;
@@ -573,7 +573,7 @@ function renderDesigner() {
     return d;
   }
   var qrPct = tpl.qr.size;
-  mkBox('name', tpl.name.x, tpl.name.y, tpl.name.w || 86, 11, 'name');
+  if (tpl.name.align !== 'right') mkBox('name', tpl.name.x, tpl.name.y, tpl.name.w || 86, 11, 'name');
   mkBox('qr', tpl.qr.x, tpl.qr.y, qrPct, qrPct * (cardWpx / cardHpx), 'qr');
 
   el('tplQrSize').value = tpl.qr.size;
