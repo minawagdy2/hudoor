@@ -800,6 +800,8 @@ var SchoolUI = (function () {
               toast('اتقفل ' + t.label + ' وبدأ ' + (nt && nt.label ? nt.label : 'ترم جديد'));
               await renderTermCard();
               await fillTermSelect();
+              var ftSel = el('finalTerm');
+              if (ftSel && School.activeTermKey()) ftSel.value = School.activeTermKey();
               await renderFinal();
             } catch (e) { alert(e.message || 'مش قادر أقفل الترم'); }
           };
@@ -814,6 +816,8 @@ var SchoolUI = (function () {
               toast('بدأ ' + (nt && nt.label ? nt.label + ' · ' + nt.year : 'ترم جديد'));
               await renderTermCard();
               await fillTermSelect();
+              var ftSel = el('finalTerm');
+              if (ftSel && School.activeTermKey()) ftSel.value = School.activeTermKey();
               await renderFinal();
             } catch (e) { alert(e.message || 'مش قادر أبدأ ترم'); }
           };
