@@ -29,8 +29,8 @@ var CardTemplate = (function () {
     cardW: 85.6,          // mm — the card's true size
     cardH: 54,            // mm
     perRow: 2,
-    name: { right: 16.1, y: 52, w: 38, size: 5.8, min: 3.2, color: '#7d4f38', align: 'right' },
-    qr: { x: 23.89, y: 46.24, size: 28.4 },
+    name: { right: 18.2, y: 52, w: 35, size: 5.5, min: 3.3, color: '#7d4f38', align: 'right' },
+    qr: { x: 23.89, y: 45.6, size: 27.6 },
     code: { show: false, x: 50, y: 92, size: 4 }
   };
 
@@ -182,7 +182,7 @@ var CardTemplate = (function () {
     var fs = fit.size.toFixed(2);
     var txt = fit.lines === 2 ? (fit.a + '<br>' + fit.b) : esc(st.name);
     var out = '<img class="tbg" src="' + t.image + '" alt="">';
-    out += '<div class="tname rtl" style="right:' + (t.name.right || 16.4) + '%;top:' + (t.name.y || 51.8) + '%;width:' +
+    out += '<div class="tname rtl" style="right:' + (t.name.right || 18.2) + '%;top:' + (t.name.y || 51.8) + '%;width:' +
       (t.name.w || 38.5) + '%;font-size:' + fs + 'mm;line-height:' + (fit.lines === 2 ? 1.05 : 1.1) + ';color:' +
       (t.name.color || '#7d4f38') + '">' + txt + '</div>';
     out += '<div class="tqr" style="' + pos(t.qr.x, t.qr.y) + ';width:' + qrSize + 'mm;height:' + qrSize +
