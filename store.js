@@ -774,6 +774,17 @@ var Store = (function () {
   };
 
   /* ---------- backup ---------- */
+  /* a real delete: drop the student and everything that points at them,
+     locally as well as on the server */
+  function hardDeleteLocal(id) {
+    students = students.filter(function (s) { return s.id !== id; });
+    Object.keys(att).forEach(function (d) {
+      if (att[d] && att[d][id]) delete att[d][id];
+    });
+    queue = queue.filter(function (q) { return q.studentId !== id; });
+    saveStudents(); saveAtt(); saveQueue();
+  }
+
   function exportAll() {
     return { app: 'hudoor', v: 2, exportedAt: new Date().toISOString(), cfg: { staff: cfg.staff }, students: students, attendance: att };
   }
@@ -809,7 +820,7 @@ var Store = (function () {
       return t || 0;
     },
     remoteReady: remoteReady,
-    exportAll: exportAll, importAll: importAll, wipe: wipe,
+    exportAll: exportAll, importAll: importAll, wipe: wipe, hardDeleteLocal: hardDeleteLocal,
     Sync: Sync
   };
 })();

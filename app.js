@@ -379,6 +379,7 @@ function renderStudents() {
 function studentMenu(id) {
   var s = Store.byId(id);
   if (!s) return;
+  var canEdit = (typeof School !== 'undefined') && School.can('students');
   var day = Store.dISO();
   var rec = Store.recOf(day, id);
   var present = !!rec;
@@ -391,18 +392,21 @@ function studentMenu(id) {
       ? '<button class="btn danger" id="ovUnmark">شيل حضور النهاردة</button>'
       : '<button class="btn primary" id="ovMark">سجّل حاضر النهاردة</button>') +
     '</div>' +
-    '<div class="row">' +
-    '<button class="btn" id="ovRename">تغيير الاسم</button>' +
-    '<button class="btn gold" id="ovRecode">تغيير الكود</button>' +
-    '</div>' +
+    (canEdit ? '<div class="row">' +
+      '<button class="btn" id="ovEdit">تعديل الاسم والكود</button>' +
+      '</div>' : '') +
     '<div class="row"><button class="btn ghost" id="ovStop">' + (s.active === false ? 'رجّعه للقايمة' : 'وقّفه من القايمة') + '</button>' +
     '<button class="btn ghost" id="ovClose">إغلاق</button></div>' +
+    (canEdit ? '<div class="row"><button class="btn danger" id="ovDelete">مسح الطالب نهائي</button></div>' : '') +
     '<div class="cardtitle" style="margin-top:14px">آخر أيام الحضور</div>' +
     '<div class="list">' + (history.length ? history.slice(0, 24).map(function (d) {
       return '<div class="item"><div class="who"><div class="nm">' + fmtDay(d) + '</div></div><span class="chip on">' + esc((Store.att[d][id] || {}).t || '') + '</span></div>';
     }).join('') : '<div class="muted small">مفيش حضور مسجل</div>') + '</div>'
   );
-  var m = el('ovMark'), u = el('ovUnmark'), r = el('ovRename'), rc = el('ovRecode'), st = el('ovStop');
+  var m = el('ovMark'), u = el('ovUnmark'), st = el('ovStop');
+  var ed = el('ovEdit'), del = el('ovDelete');
+  if (ed) ed.onclick = function () { editStudent(id, 'both'); };
+  if (del) del.onclick = function () { askDelete(id); };
   if (m) m.onclick = function () { handleCode(s.code); closeSheet(); };
   if (u) u.onclick = function () { Store.unmarkLocal(id, day); closeSheet(); renderStudents(); renderCounter(); renderReports(); };
   if (st) st.onclick = function () {
@@ -411,17 +415,19 @@ function studentMenu(id) {
     Store.Sync.pushStudent({ id: id, active: next });
     closeSheet(); renderStudents(); renderCounter();
   };
-  if (r) r.onclick = function () { renameStudent(id); };
-  if (rc) rc.onclick = function () { recodeStudent(id); };
   el('ovClose').onclick = closeSheet;
 }
 
 function renameStudent(id) { editStudent(id, 'name'); }
 function recodeStudent(id) { editStudent(id, 'code'); }
 
+/* one place for a student's name and code */
+function editStudentBoth(id) { editStudent(id, 'both'); }
+
 function editStudent(id, field) {
   var s = Store.byId(id);
   if (!s) return;
+  if (field === 'both') return editStudentForm(id);
   var isCode = field === 'code';
   openSheet(
     '<h3>' + (isCode ? 'تغيير الكود' : 'تغيير الاسم') + '</h3>' +
@@ -690,6 +696,93 @@ function handleTemplateFile(file) {
   img.src = URL.createObjectURL(file);
 }
 
+/* ---------- edit a student's name and code in one form ---------- */
+function editStudentForm(id) {
+  var s = Store.byId(id);
+  if (!s) return;
+  openSheet(
+    '<h3>تعديل بيانات الطالب</h3>' +
+    '<label>الاسم</label>' +
+    '<input id="edName" value="' + esc(s.name) + '">' +
+    '<label>الكود (اللي على الكارت والـQR)</label>' +
+    '<input id="edCode" dir="ltr" autocapitalize="characters" spellcheck="false" value="' + esc(s.code) + '">' +
+    '<p class="muted small">الكود مجرد ملصق: لو غيّرته، الحضور القديم بيفضل مع الطالب. الكارت القديم بيبقى مش شغال، فاطبع كارت جديد.</p>' +
+    '<div class="row"><button class="btn primary" id="edSave">حفظ</button>' +
+    '<button class="btn ghost" id="edGen">كود عشوائي</button>' +
+    '<button class="btn ghost" id="edCancel">إلغاء</button></div>'
+  );
+  var nameEl = el('edName'), codeEl = el('edCode');
+  el('edGen').onclick = function () { codeEl.value = Store.newCode(); };
+  el('edCancel').onclick = closeSheet;
+  el('edSave').onclick = function () {
+    var name = nameEl.value.trim();
+    var code = Store.normCode(codeEl.value.trim());
+    if (!name) { toast('الاسم فاضي'); return; }
+    if (!code) { toast('الكود فاضي'); return; }
+    var changedCode = code !== s.code;
+    var r = Store.updateStudent(id, { name: name, code: code });
+    if (!r.ok) { toast(r.error); return; }
+    closeSheet();
+    renderStudents(); renderCounter(); renderReports();
+    toast(changedCode ? 'اتحفظ - اطبع كارت جديد بالكود الجديد' : 'اتحفظ');
+    Store.Sync.pushStudent({ id: id, name: name, code: code }).then(function (res) {
+      if (res && res.ok === false) toast('مش قادر أرفع التعديل: ' + (res.error || ''));
+    });
+  };
+}
+
+/* ---------- delete a student for real, saying what goes with them ---------- */
+async function askDelete(id) {
+  var s = Store.byId(id);
+  if (!s) return;
+  openSheet('<h3>مسح الطالب</h3><p class="muted small">بنجهّز الأرقام…</p>');
+  var counts = { attendance: 0, grades: 0, subjects: 0 };
+  var localAtt = Store.historyFor(id).length;
+  try {
+    var a = Store.Sync.adapter();
+    var r = await a.rest('rpc/student_dependents', { method: 'POST', body: { p_id: id } });
+    if (r) counts = r;
+  } catch (e) {
+    openSheet('<h3>مسح الطالب</h3><p class="muted">مش قادر أقرا اللي هيتأثر: ' + esc(e.message) + '</p>' +
+      '<div class="row"><button class="btn ghost" id="delCancel">إلغاء</button></div>');
+    el('delCancel').onclick = closeSheet;
+    return;
+  }
+  var attN = Math.max(counts.attendance || 0, localAtt);
+  var gradeN = counts.grades || 0;
+  openSheet(
+    '<h3>مسح ' + esc(s.name) + ' نهائي؟</h3>' +
+    '<p>ده مش وقف من القايمة، ده مسح. هيمشي مع الطالب:</p>' +
+    '<ul style="margin:8px 0 12px;padding-inline-start:18px">' +
+    '<li><b>' + attN + '</b> سجل حضور</li>' +
+    '<li><b>' + gradeN + '</b> درجة' + (counts.subjects ? ' في ' + counts.subjects + ' مادة' : '') + '</li>' +
+    '</ul>' +
+    '<p class="muted small">مش هينفع نرجّعهم. لو عايز تسجله موجود في القايمة بس مش بيسجل، استخدم "وقّفه" بدل المسح.</p>' +
+    '<div class="row"><button class="btn danger" id="delGo">امسح نهائي</button>' +
+    '<button class="btn ghost" id="delCancel">إلغاء</button></div>'
+  );
+  el('delCancel').onclick = closeSheet;
+  el('delGo').onclick = async function () {
+    var btn = el('delGo');
+    btn.disabled = true;
+    btn.textContent = 'بيمسح…';
+    try {
+      var a2 = Store.Sync.adapter();
+      var res = await a2.rest('rpc/delete_student', { method: 'POST', body: { p_id: id } });
+      Store.hardDeleteLocal(id);
+      closeSheet();
+      renderStudents(); renderCounter(); renderReports();
+      toast('اتمسح' + (res ? ' (' + (res.attendance || 0) + ' حضور، ' + (res.grades || 0) + ' درجة)' : ''));
+    } catch (e) {
+      var msg = e.message || '';
+      if (/not allowed/i.test(msg)) msg = 'مش مسموح لك تمسح طالب';
+      toast('مش قادر: ' + msg);
+      btn.disabled = false;
+      btn.textContent = 'امسح نهائي';
+    }
+  };
+}
+
 /* ---------- demo ---------- */
 function seedDemo() {
   var names = ['مينا وجدي', 'بيشوي سمير', 'مارينا عاطف', 'كيرلس ماجد', 'مريم نبيل', 'أبانوب رامي', 'فادي ميشيل', 'ساندرا عماد', 'مينا صفوت', 'جورج عادل'];
@@ -729,6 +822,14 @@ async function doSignIn() {
   }
 }
 
+/* the tab bar can wrap to two rows on a phone; the page must always clear it */
+function fitTabbar() {
+  var t = document.querySelector('.tabbar');
+  if (!t) return;
+  var h = t.offsetHeight || 74;
+  document.body.style.paddingBottom = (h + 16) + 'px';
+}
+
 /* ---------- roles: admin runs the centre, lecturer only enters marks ---------- */
 function applyRole() {
   var admin = School.isAdmin();
@@ -754,6 +855,7 @@ function applyRole() {
   } else if (!School.can('attendance')) {
     go('subjects');
   }
+  fitTabbar();
 }
 
 function wireSchool() {
@@ -795,6 +897,8 @@ async function init() {
   renderSettings();
   renderDesigner();
   wireSchool();
+  fitTabbar();
+  window.addEventListener('resize', fitTabbar);
   el('appVer').textContent = 'نسخة 2.0 · البيانات محفوظة على الموبايل' + (Store.remoteReady() ? ' + قاعدة البيانات' : '');
 
   $$('.tab').forEach(function (b) {

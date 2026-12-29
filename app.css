@@ -185,7 +185,7 @@ textarea{resize:vertical}
 /* ---------- tabbar ---------- */
 .tabbar{
   position:fixed;bottom:0;left:0;right:0;z-index:30;
-  display:grid;grid-template-columns:repeat(4,1fr);
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));
   background:#fff;border-top:2px solid var(--gold-500);
   padding:6px 4px calc(6px + env(safe-area-inset-bottom));
 }
