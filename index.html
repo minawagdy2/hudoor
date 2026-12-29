@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>حضور المركز</title>
+<meta name="theme-color" content="#0e5c3f">
+<meta name="description" content="تسجيل حضور الطلاب بالباركود">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<div id="banner" class="banner hidden"></div>
+
+<header class="top">
+  <div class="titles">
+    <div class="t">حضور المركز</div>
+    <div class="d" id="todayLabel">—</div>
+  </div>
+  <button id="syncBtn" class="iconbtn" title="مزامنة" aria-label="مزامنة">⟳</button>
+</header>
+
+<main>
+
+  <!-- ============ سكان ============ -->
+  <section class="screen active" id="s-scan">
+    <div class="scanner" id="scanner">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="frame"><span></span><span></span><span></span><span></span></div>
+      <div class="camhint" id="camHint">وجّه الكاميرا على كود الطالب</div>
+    </div>
+
+    <div class="scanbar">
+      <button id="camBtn" class="btn primary wide">افتح الكاميرا</button>
+      <button id="torchBtn" class="btn ghost hidden" title="الفلاش">💡</button>
+    </div>
+
+    <div id="result" class="result hidden"></div>
+
+    <div class="counter" id="counter">—</div>
+
+    <div class="card manual">
+      <div class="row">
+        <input id="codeInput" placeholder="اكتب كود الطالب" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="codeBtn" class="btn">تسجيل</button>
+      </div>
+      <div class="row">
+        <input id="nameSearch" placeholder="أو دوّر باسم الطالب" autocomplete="off">
+      </div>
+      <div id="searchResults" class="search-results"></div>
+    </div>
+  </section>
+
+  <!-- ============ الطلاب ============ -->
+  <section class="screen" id="s-students">
+    <div class="card">
+      <div class="row">
+        <input id="stSearch" placeholder="بحث بالاسم أو الكود" autocomplete="off">
+      </div>
+      <div class="row">
+        <button id="addOneBtn" class="btn">+ طالب جديد</button>
+        <button id="addManyBtn" class="btn ghost">+ دفعة أسماء</button>
+        <button id="printBtn" class="btn ghost">كروت QR</button>
+      </div>
+    </div>
+
+    <div id="addOneBox" class="card hidden">
+      <label>اسم الطالب</label>
+      <input id="newName" placeholder="الاسم ثلاثي" autocomplete="off">
+      <label>الكود (اتركه فاضي ونجيبه لوحده)</label>
+      <input id="newCode" placeholder="TH-XXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <div class="row">
+        <button id="saveOneBtn" class="btn primary">حفظ</button>
+        <button id="cancelOneBtn" class="btn ghost">إلغاء</button>
+      </div>
+    </div>
+
+    <div id="addManyBox" class="card hidden">
+      <label>اسم في كل سطر</label>
+      <textarea id="manyNames" rows="8" placeholder="أحمد محمد&#10;مريم سمير&#10;..."></textarea>
+      <div class="row">
+        <button id="saveManyBtn" class="btn primary">أضف الكل</button>
+        <button id="cancelManyBtn" class="btn ghost">إلغاء</button>
+      </div>
+    </div>
+
+    <div class="listhead"><span id="stCount">—</span><span id="stToday">—</span></div>
+    <div id="studentsList" class="list"></div>
+  </section>
+
+  <!-- ============ التقارير ============ -->
+  <section class="screen" id="s-reports">
+    <div class="card">
+      <div class="row">
+        <input type="date" id="repDate">
+        <button id="repToday" class="btn ghost">النهاردة</button>
+      </div>
+      <div class="row seg" id="repSeg">
+        <button data-tab="absent" class="seg-btn active">الغايبين</button>
+        <button data-tab="present" class="seg-btn">الحاضرين</button>
+        <button data-tab="all" class="seg-btn">الكل</button>
+      </div>
+      <div class="row">
+        <button id="csvBtn" class="btn">تنزيل CSV</button>
+        <button id="cardReportBtn" class="btn ghost">تقرير الطالب</button>
+      </div>
+    </div>
+    <div id="repSummary" class="summary"></div>
+    <div id="repList" class="list"></div>
+  </section>
+
+  <!-- ============ الإعدادات ============ -->
+  <section class="screen" id="s-settings">
+    <div class="card">
+      <label>اسم اللي بيسجّل (يظهر في الشيت)</label>
+      <input id="staffName" placeholder="مثال: مينا" autocomplete="off">
+      <div class="row">
+        <button id="saveStaff" class="btn">حفظ</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="cardtitle">قاعدة البيانات</div>
+      <p class="muted" id="connState">مش متوصل — الحضور بيتسجل على الموبايل ده لوحده.</p>
+      <label>نوع التخزين</label>
+      <select id="storeKind">
+        <option value="none">الموبايل لوحده</option>
+        <option value="sb">Supabase (مشترك)</option>
+        <option value="apps">Google Sheet (مشترك)</option>
+      </select>
+      <label>العنوان (URL)</label>
+      <input id="sheetUrl" placeholder="https://xxxx.supabase.co" autocomplete="off" spellcheck="false" dir="ltr">
+      <label>المفتاح (anon key)</label>
+      <input id="sheetPass" placeholder="eyJhbGciOi..." autocomplete="off" spellcheck="false" dir="ltr">
+      <div class="row">
+        <button id="saveSheet" class="btn primary">حفظ واختبار</button>
+        <button id="pullBtn" class="btn ghost">سحب البيانات</button>
+      </div>
+      <p class="muted small" id="lastSync">—</p>
+      <p class="muted small">لو التطبيق مش متوصل، <a href="setup.html">دليل الاستخدام</a> فيه الخطوات.</p>
+    </div>
+
+    <div class="card">
+      <div class="cardtitle">الموبايل</div>
+      <div class="row">
+        <button id="installBtn" class="btn">ثبّت على الشاشة</button>
+        <button id="exportBtn" class="btn ghost">نسخة احتياطية</button>
+      </div>
+      <div class="row">
+        <button id="demoBtn" class="btn ghost">طلاب تجريبيين</button>
+        <button id="wipeBtn" class="btn danger">مسح كل حاجة</button>
+      </div>
+      <p class="muted small" id="appVer">—</p>
+    </div>
+  </section>
+
+</main>
+
+<nav class="tabbar">
+  <button class="tab active" data-go="scan"><span>⛶</span>سكان</button>
+  <button class="tab" data-go="students"><span>👥</span>الطلاب</button>
+  <button class="tab" data-go="reports"><span>📊</span>التقارير</button>
+  <button class="tab" data-go="settings"><span>⚙</span>الإعدادات</button>
+</nav>
+
+<div id="overlay" class="overlay hidden"><div class="sheet" id="overlayBody"></div></div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="config.js"></script>
+<script src="vendor/jsQR.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
