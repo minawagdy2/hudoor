@@ -15,11 +15,11 @@
   .bar .ghost{background:transparent;color:#fff;border-color:#7a5a3a}
   .hint{font-size:13px;color:#6d5a45;padding:10px 16px 0;text-align:center}
   .sheet{background:#fff;margin:10px auto;padding:6mm;max-width:210mm;box-shadow:0 2px 10px rgba(42,26,16,.12)}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;justify-items:center}
+  .grid{display:flex;flex-wrap:wrap;gap:3mm;justify-content:center;align-items:flex-start}
   .empty{padding:40px;text-align:center;color:#6d5a45;grid-column:1/-1}
   @media screen and (max-width:700px){
     .sheet{padding:3mm}
-    .grid{grid-template-columns:repeat(2,1fr);gap:2mm}
+    .grid{gap:2mm}
     .bar input{width:110px}
   }
   @page{size:A4;margin:6mm}
@@ -27,7 +27,7 @@
     body{background:#fff}
     .bar,.hint{display:none}
     .sheet{margin:0;padding:0;box-shadow:none;max-width:none}
-    .grid{gap:3mm}
+    .grid{gap:3mm;zoom:1 !important}
   }
 </style>
 </head>
@@ -53,7 +53,6 @@
   function render() {
     var q = (document.getElementById('q').value || '').trim().toLowerCase();
     var grid = document.getElementById('grid');
-    grid.style.gridTemplateColumns = 'repeat(' + (tpl.perRow || 3) + ',1fr)';
     var rows = list.filter(function (s) {
       return !q || (s.name || '').toLowerCase().indexOf(q) >= 0 || (s.code || '').toLowerCase().indexOf(q) >= 0;
     });
@@ -65,7 +64,22 @@
     var frag = document.createDocumentFragment();
     rows.forEach(function (s) { frag.appendChild(CardTemplate.cardEl(s, tpl)); });
     grid.appendChild(frag);
+    fit();
   }
+
+  // shrink the preview so a phone shows whole cards; printing always uses real mm
+  function fit() {
+    var grid = document.getElementById('grid');
+    var sheet = document.querySelector('.sheet');
+    if (!grid || !sheet) return;
+    var cardPx = (tpl.cardW || 60) * 96 / 25.4;
+    var gapPx = 3 * 96 / 25.4;
+    var cols = window.innerWidth < 700 ? 2 : (tpl.perRow || 3);
+    var avail = sheet.clientWidth - 24;
+    var need = cols * cardPx + (cols - 1) * gapPx;
+    grid.style.zoom = Math.min(1, avail / need);
+  }
+  window.addEventListener('resize', fit);
 
   document.getElementById('print').onclick = function () { window.print(); };
   document.getElementById('back').onclick = function () { location.href = 'index.html'; };

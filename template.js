@@ -35,11 +35,11 @@ var CardTemplate = (function () {
   // where the built-in card puts things, in % of the card box
   var BUILTIN = {
     logo: { x: 50, y: 15, w: 26 },
-    org: { y: 27.6, size: 4.2 },
-    org2: { y: 32, size: 3.5 },
-    name: { y: 44.5, size: 7.6 },
-    qr: { y: 63.5, size: 56 },
-    code: { y: 87.5, size: 4.9 }
+    org: { y: 26.5, size: 4.1 },
+    org2: { y: 31, size: 3.4 },
+    name: { y: 40, size: 7.4 },
+    qr: { y: 64, size: 51 },
+    code: { y: 87.5, size: 4.7 }
   };
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -139,7 +139,7 @@ var CardTemplate = (function () {
     '.cardbox .blogo{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#fff;box-shadow:0 0 0 0.4mm #c9a227}',
     '.cardbox .borg{position:absolute;transform:translate(-50%,-50%);font-weight:700;line-height:1.15;color:#4d2c17;text-align:center;white-space:nowrap}',
     '.cardbox .borg2{position:absolute;transform:translate(-50%,-50%);color:#8a6a1c;text-align:center;white-space:nowrap}',
-    '.cardbox .tname{position:absolute;transform:translate(-50%,-50%);text-align:center;line-height:1.15;font-weight:700;overflow:hidden}',
+    '.cardbox .tname{position:absolute;transform:translate(-50%,-50%);text-align:center;line-height:1.15;font-weight:700;overflow:hidden;max-height:2.4em}',
     '.cardbox .tqr{position:absolute;transform:translate(-50%,-50%);background:#fff;padding:1.2%;border-radius:2%}',
     '.cardbox .tqr svg{width:100%;height:100%;display:block}',
     '.cardbox .tcode{position:absolute;transform:translate(-50%,-50%);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.1em;text-align:center}'
