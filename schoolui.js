@@ -490,6 +490,13 @@ var SchoolUI = (function () {
     if (!r) { try { await School.loadStaff(); r = staffById(id); } catch (e) {} }
     if (!r) { toast('مش لاقي المحاضر'); return; }
     var created = cairoDate(r.created_at);
+    // subjects on both sides: this lecturer's subjects, and the ones still free
+    try { await School.loadSubjects(); } catch (e) {}
+    await loadAssign();
+    var subjectIds = Object.keys(state.assign).filter(function (sid) {
+      return state.assign[sid].indexOf(id) >= 0;
+    });
+    var freeSubjects = (School.subjects || []).filter(function (sj) { return subjectIds.indexOf(sj.id) < 0; });
     openSheet(
       '<h3>ملف المحاضر</h3>' +
       '<label>الاسم</label><input id="lpName" value="' + esc(r.name || '') + '">' +
@@ -501,6 +508,17 @@ var SchoolUI = (function () {
         '<option value="admin"' + (r.role === 'admin' ? ' selected' : '') + '>مسؤول المركز</option>' +
       '</select>' +
       '<div class="muted small" style="margin-top:10px">اتعمل الحساب: ' + esc(created) + '</div>' +
+      '<div class="cardtitle" style="margin-top:14px">المواد</div>' +
+      '<div class="list" id="lpSubs">' + (subjectIds.length ? subjectIds.map(function (sid) {
+        var sj = School.subjects.filter(function (x) { return x.id === sid; })[0];
+        return '<div class="item"><div class="who"><div class="nm">' + esc(sj ? sj.name : 'مادة') + '</div></div>' +
+          '<button class="mini" data-lpsub="' + esc(sid) + '">✕</button></div>';
+      }).join('') : '<div class="muted small">مفيش مواد على المحاضر ده.</div>') + '</div>' +
+      (freeSubjects.length ? '<div class="row" style="margin-top:8px"><select id="lpPick">' +
+        freeSubjects.map(function (sj) {
+          return '<option value="' + esc(sj.id) + '">' + esc(sj.name) + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="row"><button id="lpAddSub" class="btn ghost wide">أضف مادة</button></div>' : '') +
       '<div class="cardtitle" style="margin-top:14px">الصلاحيات</div>' +
       '<div class="permlist">' + PERMS.map(function (pm) {
         var on = !!r['perm_' + pm.key];
@@ -514,6 +532,21 @@ var SchoolUI = (function () {
       '<div class="row"><button id="lpClose" class="btn ghost wide">إغلاق</button></div>'
     );
     el('lpClose').onclick = closeSheet;
+    Array.prototype.forEach.call(document.querySelectorAll('#overlayBody [data-lpsub]'), function (b) {
+      b.onclick = async function () {
+        try {
+          await School.unassignLecturer(b.getAttribute('data-lpsub'), id);
+          toast('اتشالت من المحاضر'); openLecturerProfile(id);
+        } catch (e) { toast('مش قادر: ' + (e.message || '')); }
+      };
+    });
+    var addSub = el('lpAddSub');
+    if (addSub) addSub.onclick = async function () {
+      try {
+        await School.assignLecturer(el('lpPick').value, id);
+        toast('اتضافت للمحاضر'); openLecturerProfile(id);
+      } catch (e) { toast('مش قادر: ' + (e.message || '')); }
+    };
     el('lpSave').onclick = async function () {
       var name = el('lpName').value.trim();
       if (!name) { toast('اكتب الاسم'); return; }
