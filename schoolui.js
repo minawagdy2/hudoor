@@ -774,7 +774,7 @@ var SchoolUI = (function () {
     }
     var keep = sel.value;
     sel.innerHTML = terms.map(function (t) {
-      return '<option value="' + esc(t.key) + '">' + esc(t.label + ' · ' + t.academic_year) +
+      return '<option value="' + esc(t.key) + '">' + esc(t.label + ' ' + t.academic_year) +
         (t.status === 'closed' ? ' (مقفول)' : '') + '</option>';
     }).join('');
     if (keep) sel.value = keep;
@@ -789,11 +789,11 @@ var SchoolUI = (function () {
     try {
       var t = await School.loadActiveTerm();
       if (t && t.key) {
-        state.textContent = t.label + ' · ' + t.academic_year + ' — مفتوح';
+        state.textContent = t.label + ' · ' + (t.year || t.academic_year) + ' — مفتوح';
         if (School.isAdmin()) {
           box.innerHTML = '<button id="closeTermBtn" class="btn ghost">اقفل الترم وابدأ اللي بعده</button>';
           el('closeTermBtn').onclick = async function () {
-            if (!confirm('هيتقفل ' + t.label + ' · ' + t.academic_year + ' ويتفتح اللي بعده بإعدادات المواد زي ما هي.\nدرجات الترم ده بتفضل زي ما هي. متأكد؟')) return;
+            if (!confirm('هيتقفل ' + t.label + ' · ' + (t.year || t.academic_year) + ' ويتفتح اللي بعده بإعدادات المواد زي ما هي.\nدرجات الترم ده بتفضل زي ما هي. متأكد؟')) return;
             try {
               await School.closeTerm(t.id);
               var nt = await School.startNextTerm();
