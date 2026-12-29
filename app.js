@@ -182,6 +182,10 @@ function showResult(kind, title, sub) {
   r.className = 'result ' + kind;
   r.innerHTML = '<div class="big">' + esc(title) + '</div>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '');
   r.classList.remove('hidden');
+  if (kind === 'ok') {
+    var c = el('counter');
+    if (c) { c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
+  }
   clearTimeout(resultTimer);
   resultTimer = setTimeout(function () { r.classList.add('hidden'); }, 3600);
 }
