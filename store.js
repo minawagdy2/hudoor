@@ -298,9 +298,11 @@ var Store = (function () {
     var m = att[day];
     return m ? m[studentId] : null;
   }
+  // only students who are still on the roster count: a leftover row for a
+  // student the server no longer has must never inflate the number on screen
   function presentCount(day) {
     var m = att[day] || {}, n = 0;
-    for (var k in m) if (m.hasOwnProperty(k)) n++;
+    for (var k in m) if (m.hasOwnProperty(k) && byId(k)) n++;
     return n;
   }
   function dayMap(day) { return att[day] || {}; }
@@ -630,6 +632,16 @@ var Store = (function () {
               if (att[d][id] && att[d][id].pending) return;
               if (!map[id]) delete att[d][id];
             });
+          });
+          // a day the server has no rows for at all: everything local on that
+          // day is stale unless it is still queued, so drop it too
+          Object.keys(att).forEach(function (d) {
+            if (data.attendance[d]) return;
+            Object.keys(att[d]).forEach(function (id) {
+              if (att[d][id] && att[d][id].pending) return;
+              delete att[d][id];
+            });
+            if (!Object.keys(att[d]).length) delete att[d];
           });
           saveAtt();
         }
