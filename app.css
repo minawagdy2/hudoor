@@ -602,3 +602,19 @@ input,textarea,select,.result{background-color:#fff}
   position:static;inset:auto;color:var(--brown-600);text-shadow:none;
   font-size:var(--fs-3);font-weight:600;text-align:center;margin:8px 0 2px;padding:0;
 }
+
+/* ---------- action rows never overflow their card ----------
+   A row of four labelled buttons does not fit a phone in one line: it used to
+   push past the card edge and the gold button overlapped its neighbours.
+   Fixed rows are a grid, so each button takes a share of the width and the
+   row can never be wider than the card. */
+.btnrow{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0;
+}
+.btnrow > .btn{width:100%;min-width:0;padding:0 10px;font-size:14px}
+.subj .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px}
+.subj .row > .btn{width:100%;min-width:0;padding:0 8px;font-size:13.5px}
+@media (max-width:359px){
+  .btnrow > .btn{font-size:13px;padding:0 6px}
+  .subj .row > .btn{font-size:12.5px;padding:0 6px}
+}
