@@ -143,7 +143,7 @@
       <div class="who">
         <div>
           <div class="nm" id="stName">—</div>
-          <div class="cd">رقم الطالب: <span id="stCode">—</span></div>
+          <div class="cd" id="stCodeRow" style="display:none">رقم الطالب: <span id="stCode"></span></div>
         </div>
         <img class="logo" src="assets/logo-256.png" alt="">
       </div>
@@ -168,7 +168,7 @@
 </main>
 
 <script src="vendor/jsQR.js"></script>
-<script src="config.js?v=61"></script>
+<script src="config.js?v=62"></script>
 <script>
 (function () {
   var ATTN_MAX = 100;   // fallback only: the centre sets this, the database sends it
@@ -292,6 +292,8 @@
     var st = data.student || {};
     el('stName').textContent = st.name || '—';
     el('stCode').textContent = st.code || '';
+    var codeRow = el('stCodeRow');
+    if (codeRow) codeRow.style.display = st.code ? '' : 'none';
 
     var subs = (data.subjects || []).slice();
     var sumTotal = 0, sumMax = 0, rowsHtml = '', any = false;
