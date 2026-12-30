@@ -136,6 +136,16 @@ var CardTemplate = (function () {
   // keeps a ~12:1 contrast ratio, well past what a phone camera needs.
   var QR_COLOR = '#6b4226';
 
+  /* the QR carries the student's long public code, never the short staff number:
+     the student page accepts only the long code, so a short number opens nothing.
+     the card prints the same code in two groups so it can be typed if the camera fails. */
+  function pubCode(st) { return String((st && (st.public_code || st.code)) || ''); }
+  function qrPayload(st) { return pubCode(st); }
+  function codeLabel(st) {
+    var c = pubCode(st);
+    return c.length >= 10 ? c.slice(0, 6) + ' ' + c.slice(6) : c;
+  }
+
   function qrSVG(text) {
     try {
       var qr = qrcode(0, 'M');
@@ -161,8 +171,8 @@ var CardTemplate = (function () {
       '<div class="borg" style="' + pos(50, B.org.y) + ';font-size:' + (w * B.org.size / 100).toFixed(2) + 'mm">' + esc(CENTER) + '</div>' +
       '<div class="borg2" style="' + pos(50, B.org2.y) + ';font-size:' + (w * B.org2.size / 100).toFixed(2) + 'mm">' + esc(CENTER2) + '</div>' +
       '<div class="tname" style="' + pos(50, B.name.y) + ';width:' + (t.name.w || 86) + '%;font-size:' + nameSize + 'mm;color:#2a1a10">' + esc(st.name) + '</div>' +
-      '<div class="tqr" style="' + pos(50, B.qr.y) + ';width:' + qrSize + 'mm;height:' + qrSize + 'mm">' + qrSVG(st.code) + '</div>' +
-      '<div class="tcode" style="' + pos(50, B.code.y) + ';font-size:' + codeSize + 'mm;color:#6b4226">' + esc(st.code) + '</div>';
+      '<div class="tqr" style="' + pos(50, B.qr.y) + ';width:' + qrSize + 'mm;height:' + qrSize + 'mm">' + qrSVG(qrPayload(st)) + '</div>' +
+      '<div class="tcode" style="' + pos(50, B.code.y) + ';font-size:' + codeSize + 'mm;color:#6b4226">' + esc(codeLabel(st)) + '</div>';
   }
 
   /* ---------- a card design the centre supplies ---------- */
@@ -175,10 +185,10 @@ var CardTemplate = (function () {
     out += '<div class="tname" style="' + pos(t.name.x, t.name.y) + ';width:' + (t.name.w || 86) +
       '%;font-size:' + nameSize + 'mm;color:' + (t.name.color || '#2a1a10') + '">' + esc(st.name) + '</div>';
     out += '<div class="tqr" style="' + pos(t.qr.x, t.qr.y) + ';width:' + qrSize + 'mm;height:' +
-      qrSize + 'mm">' + qrSVG(st.code) + '</div>';
+      qrSize + 'mm">' + qrSVG(qrPayload(st)) + '</div>';
     if (t.code.show !== false) {
       out += '<div class="tcode" style="' + pos(t.code.x, t.code.y) + ';font-size:' + codeSize +
-        'mm;color:' + (t.code.color || '#6b4226') + '">' + esc(st.code) + '</div>';
+        'mm;color:' + (t.code.color || '#6b4226') + '">' + esc(codeLabel(st)) + '</div>';
     }
     return out;
   }
@@ -196,11 +206,11 @@ var CardTemplate = (function () {
       (t.name.w || 41.5) + '%;font-size:' + fs + 'mm;line-height:' + (fit.lines === 2 ? 1.05 : 1.1) + ';color:' +
       (t.name.color || '#7d4f38') + '">' + txt + '</div>';
     out += '<div class="tqr" style="' + pos(t.qr.x, t.qr.y) + ';width:' + qrSize + 'mm;height:' + qrSize +
-      'mm;padding:0;background:transparent">' + qrSVG(st.code) + '</div>';
+      'mm;padding:0;background:transparent">' + qrSVG(qrPayload(st)) + '</div>';
     if (t.code && t.code.show !== false) {
       out += '<div class="tcode rtl" style="right:' + (t.code.right || 18.5) + '%;top:' + (t.code.y || 67.9) +
         '%;font-size:' + (w * (t.code.size || 4.6) / 100).toFixed(2) + 'mm;color:' + (t.code.color || '#7d4f38') +
-        '">' + esc(st.code) + '</div>';
+        '">' + esc(codeLabel(st)) + '</div>';
     }
     return out;
   }

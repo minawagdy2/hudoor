@@ -117,7 +117,7 @@
 <main>
   <div class="card noprint">
     <h2 style="margin:0 0 6px;font-size:17px;color:var(--brown-800)">اعرف نتيجتك</h2>
-    <p class="muted small" style="margin:0 0 12px">امسح الكود اللي على كارطتك، أو اكتب رقمك.</p>
+    <p class="muted small" style="margin:0 0 12px">امسح الكود اللي على كارطتك، أو اكتب الكود الطويل اللي تحته.</p>
     <button id="scanBtn" class="btn primary">📷 امسح كودك</button>
     <div id="camWrap">
       <video id="video" playsinline muted autoplay webkit-playsinline></video>
@@ -125,7 +125,7 @@
     </div>
     <p class="hint" id="camHint">وجّه الكاميرا على الكود اللي في الكارت</p>
     <div style="margin-top:12px">
-      <input id="codeInput" inputmode="text" placeholder="أو اكتب رقمك هنا" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <input id="codeInput" inputmode="text" placeholder="اكتب الكود اللي تحت الـQR" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <button id="goBtn" class="btn gold" style="margin-top:8px">اعرض نتيجتي</button>
     </div>
     <div class="err" id="err"></div>
@@ -242,7 +242,13 @@
 
   async function load(code) {
     el('err').textContent = '';
-    if (!code) { el('err').textContent = 'اكتب رقمك الأول'; return; }
+    if (!code) { el('err').textContent = 'اكتب كود الكارت الأول'; return; }
+    // رقم الطالب القصير مش مفتاح: الكود الطويل بس هو اللي بيفتح النتيجة
+    if (String(code).replace(/[\s\-]/g, '').length < 10) {
+      el('err').textContent = 'ده رقم الطالب، مش كود الكارت. اكتب الكود الطويل اللي تحت الـQR على كارطتك.';
+      el('sheet').classList.remove('on');
+      return;
+    }
     el('goBtn').disabled = true;
     try {
       var res = await fetch(url + '/rest/v1/rpc/student_result', {
@@ -252,7 +258,7 @@
       });
       var data = await res.json();
       if (!data || !data.ok) {
-        el('err').textContent = 'مفيش طالب بالرقم ده. راجع الرقم اللي على الكارت.';
+        el('err').textContent = 'مفيش طالب بالكود ده. راجع الكود اللي تحت الـQR على الكارت.';
         el('sheet').classList.remove('on');
         return;
       }
@@ -285,7 +291,7 @@
   function render(data) {
     var st = data.student || {};
     el('stName').textContent = st.name || '—';
-    el('stCode').textContent = st.code || '—';
+    el('stCode').textContent = st.code || '';
 
     var subs = (data.subjects || []).slice();
     var sumTotal = 0, sumMax = 0, rowsHtml = '', any = false;

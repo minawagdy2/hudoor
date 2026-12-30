@@ -240,6 +240,14 @@ var Store = (function () {
     return null;
   }
   function findStudent(code) {
+    var raw = String(code == null ? '' : code);
+    var pub = raw.toLowerCase().replace(/[\s\-]/g, '');
+    if (pub.length >= 10) {
+      for (var j = 0; j < students.length; j++) {
+        if (students[j].public_code && String(students[j].public_code).toLowerCase() === pub) return students[j];
+      }
+      return null;
+    }
     code = normCode(code);
     if (!code) return null;
     for (var i = 0; i < students.length; i++) if (students[i].code === code) return students[i];
@@ -490,7 +498,7 @@ var Store = (function () {
     pull: async function (days) {
       var cutoff = new Date(Date.now() - (days || 90) * 864e5);
       var from = dISO(cutoff);
-      var st = await this.rest('students?select=id,code,name,active&order=name.asc');
+      var st = await this.rest('students?select=id,code,name,active,public_code&order=name.asc');
       // a lecturer account is not allowed to read attendance; that must not
       // stop the roster from loading
       var rows = [];
@@ -513,7 +521,7 @@ var Store = (function () {
         out[d][r.student_id] = { t: hmFromStamp(r.at), by: r.by_name || '' };
       });
       return {
-        students: (st || []).map(function (s) { return { id: s.id, code: s.code, name: s.name, active: s.active !== false }; }),
+        students: (st || []).map(function (s) { return { id: s.id, code: s.code, name: s.name, active: s.active !== false, public_code: s.public_code || '' }; }),
         attendance: out,
         tombstones: tombstones || [],
         attendanceTombstones: attTomb || []
@@ -544,7 +552,7 @@ var Store = (function () {
         headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
         body: list.map(function (s) { return { code: s.code, name: s.name, active: true }; })
       });
-      return { added: (rows || []).map(function (r) { return { id: r.id, code: r.code, name: r.name, active: r.active !== false }; }) };
+      return { added: (rows || []).map(function (r) { return { id: r.id, code: r.code, name: r.name, active: r.active !== false, public_code: r.public_code || '' }; }) };
     },
     upsertStudents: async function (list) {
       if (!list || !list.length) return { rows: [] };
@@ -614,9 +622,11 @@ var Store = (function () {
         local.code = normCode(srv.code);
         local.name = srv.name;
         local.active = srv.active !== false;
+        if (srv.public_code) local.public_code = String(srv.public_code);
         delete local.pendingCreate;
       } else {
-        students.push({ id: srv.id, code: normCode(srv.code), name: srv.name, active: srv.active !== false });
+        students.push({ id: srv.id, code: normCode(srv.code), name: srv.name, active: srv.active !== false,
+                        public_code: srv.public_code ? String(srv.public_code) : '' });
       }
     });
     // the server is the roster: keep only this device's own unsent students
